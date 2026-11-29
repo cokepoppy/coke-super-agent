@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { ActivityFeedItem, BrowserState, ComputerState, ComputerView, RunDetail, RunEventView, RunSummary, SessionView, TaskArtifact } from '../shared/types.ts';
 import type { ProactiveMode, ProactiveOccurrenceView, ProactiveRuleView } from '../shared/proactive.ts';
 import { noVncWebSocketPath } from '../shared/no-vnc-path.ts';
+import { MarkdownContent } from './markdown-content.tsx';
 import './style.css';
 
 type View = 'chat' | 'activity' | 'computer' | 'proactive';
@@ -268,7 +269,7 @@ function App() {
               const level = isDebug ? String(item.payload.level || (item.type === 'failed' ? 'error' : item.type === 'waiting_for_user' ? 'warning' : 'info')) : '';
               const details = isDebug ? item.payload.details : undefined;
               const duration = isDebug ? durationLabel(item.payload.durationMs) : '';
-              return <div className={'event-line' + (isDebug ? ` debug ${level}` : '')} key={item.id}><span className="event-marker" /><div><time>{isDebug ? traceTimeLabel(item.createdAt) : timeLabel(item.createdAt)}{isDebug && <span>#{item.sequence} · {String(item.payload.component || 'runtime')} · {String(item.payload.stage || 'event')}{duration ? ` · ${duration}` : ''}</span>}</time><p>{String(item.payload.message || item.type)}</p>{isDebug && traceDetails(details)}</div></div>;
+              return <div className={'event-line' + (isDebug ? ` debug ${level}` : '')} key={item.id}><span className="event-marker" /><div><time>{isDebug ? traceTimeLabel(item.createdAt) : timeLabel(item.createdAt)}{isDebug && <span>#{item.sequence} · {String(item.payload.component || 'runtime')} · {String(item.payload.stage || 'event')}{duration ? ` · ${duration}` : ''}</span>}</time><MarkdownContent className="event-markdown">{String(item.payload.message || item.type)}</MarkdownContent>{isDebug && traceDetails(details)}</div></div>;
             })}
             {(artifacts.length > 0 || artifactsLoading || artifactsError) && <section className="artifact-list" aria-label="任务文件与产物">
               <div className="artifact-heading"><strong>文件与产物</strong>{artifactsLoading && <span>正在读取…</span>}</div>
