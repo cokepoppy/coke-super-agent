@@ -45,3 +45,13 @@ TypeScript 控制面作为 Router 与 Trigger 调度器，周期扫描 MySQL 中
 4. Alice 与 Bob 不能读取、修改或删除对方规则或 occurrence。
 5. 真实 DSH 任务必须在公开产品页面中创建规则并等待定时触发；Worker 使用 Browser User 阅读公开网页后返回已观察到的标题或规则，不提交表单或执行未经该规则授权的外部写入。
 6. 构建、发布脚本只含必要脚本，不把大型镜像制品写进 Git。
+
+## 2026-11-29 实施与验收记录
+
+- Active 规则与 Observe 规则均通过产品公开页面创建和操作。Observe 用例触发两次，只留下 `observed` occurrence，没有创建 run；BSE 公告页只读浏览器规则完成两次验收；Cube Bash 规则通过 `computer_terminal` 在 Cube 远程工作区写入并读回指定 marker。三个测试规则现均已暂停。
+- BSE 浏览器用例初次暴露了 Docker DSH 子进程启动环境的 allowlist 漏传问题：主任务环境中有 Ticket context，但创建 DSH child `launchEnv` 时没有复制 `CSA_SUPERAGENT_TICKET_CONTEXT`，导致 Ticket 插件不激活。修复是在 `scripts/cube/dsh-runtime/run-task.mjs` 组装 child 环境后调用 `injectProactiveTicketContext`，由 `scripts/docker/dsh-runtime/superagent-ticket-plugin.mjs` 在有 context 时序列化注入；无 context 时保持原行为。定向测试覆盖了有 context 和无 context 两种情况。
+- 修复后两次真实 Active Browser 任务都调用了 `superagent_ticket_context`，并通过 Docker DSH 的 Browser User 阅读北交所公开公告；结果识别到公告标题、公告编号、发布日期、实施日期和融资保证金最低比例。另一个 Active 任务调用 `superagent_ticket_context` 与 `computer_terminal`，通过 Cube microVM 的远程 Bash 接口创建并读回 `COKE_SUPERAGENT_ACTIVE_CUBE_REMOTE_20261129`。这些任务均从公开产品 UI 发起并显示完成状态。
+- 验证：`npm run test:dsh-runtime` 通过 13/13；`npm run build` 通过；Docker DSH SDK import smoke 通过；release `.13` 脚本语法与 `git diff --check` 通过。此次修复没有在 Cube guest 安装 DSH 或插件，也没有重启、重建 Cube 节点。
+- 发布状态：TypeScript 应用 release `0.1.0-dev.20261129.13` 已部署，Alpha 租户使用 Docker 镜像 `csa-super-agent-desktop:20261129.16`（Linux/ARM64，镜像 ID `sha256:924a7b10a56860b19ce71d301c81d148fd80b20924f282d4c617ccf015e8d110`）。Beta 租户保持原镜像。release 目录只含部署和回滚脚本。
+- 首次 BSE 任务在修复前完成了网页读取，但没有激活 Ticket 插件；该失败记录保留作诊断证据。修复后两次 BSE 浏览器任务与一次 Cube Bash 任务成功；最终 checkpoint 以修复后结果为验收依据。
+- 来源说明仍适用：公众号原文在研究时被验证码拦截，因此架构归纳依据官方 prototype 仓库及文档，转载只作为补充参考，不声称直接读取过被拦截的原文。
