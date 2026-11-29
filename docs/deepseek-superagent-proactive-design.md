@@ -2,9 +2,11 @@
 
 ## 研究结论
 
+**原文补充（2026-11-29）：** 此前调研时，公众号原文被验证码拦截，本文先按官方 prototype 文档完成了初步设计映射。现在用户提供了原文 PDF《Super-agent 设计探索：迈向更自主的 Agent 系统》（17 页），已逐页阅读正文与图示。原文明确是架构思路探讨，并非 DSH 现有功能清单；详细机制映射和公网网页 E2E 记录见 [`superagent-original-article-e2e-coverage-2026-11-29.md`](superagent-original-article-e2e-coverage-2026-11-29.md)。
+
 DeepSeek 的 [DSH SuperAgent prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) 是研究原型，不是可直接依赖的 npm 插件。它把 Source 事件经 Router/Eval 转成独立 Ticket，再派给独立 Worker；每个 Ticket 有自己的 DSH Session 和工作目录。原型要求先显式请求或书面规则授权；未知主动工作先只记录建议；网页、仓库等输入不能自行增加权限。部署示例让 Worker 使用操作者本机 Shell 与 `danger-full-access`，因此不能把原型的 Worker 预设照搬到 Coke Super Agent。
 
-上游的[设计文章](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg)在本次调研时被公众号验证码拦截；Computer Use 也明确拒绝该地址。为理解文章补充的 Router/Worker、事件触发、上下文和长任务交互思路，参考了[一份转载](https://chinamodelapi.com/zh/super-agent-design-deepseek)，并以 GitHub 原型仓库的 README 与 `docs/000-philosophy.md`、`001-domain.md`、`002-authorization.md`、`003-execution.md`、`005-panel.md`、`006-deployment.md`、`007-architecture.md` 为实现依据。转载内容未当作官方页面直接读取的证据。
+此前调研时，上游[设计文章](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg)被公众号验证码拦截，Computer Use 也拒绝了该地址；当时曾以[转载](https://chinamodelapi.com/zh/super-agent-design-deepseek)补充设计理解，并以 GitHub 原型仓库文档作为实现依据。2026-11-29 起，原文依据已更新为用户提供的 PDF，逐页阅读记录见本文所链接的 E2E 覆盖文档。转载只保留为历史研究线索，不再作为原文内容依据。
 
 ## 产品架构映射
 
@@ -54,4 +56,4 @@ TypeScript 控制面作为 Router 与 Trigger 调度器，周期扫描 MySQL 中
 - 验证：`npm run test:dsh-runtime` 通过 13/13；`npm run build` 通过；Docker DSH SDK import smoke 通过；release `.13` 脚本语法与 `git diff --check` 通过。此次修复没有在 Cube guest 安装 DSH 或插件，也没有重启、重建 Cube 节点。
 - 发布状态：TypeScript 应用 release `0.1.0-dev.20261129.13` 已部署，Alpha 租户使用 Docker 镜像 `csa-super-agent-desktop:20261129.16`（Linux/ARM64，镜像 ID `sha256:924a7b10a56860b19ce71d301c81d148fd80b20924f282d4c617ccf015e8d110`）。Beta 租户保持原镜像。release 目录只含部署和回滚脚本。
 - 首次 BSE 任务在修复前完成了网页读取，但没有激活 Ticket 插件；该失败记录保留作诊断证据。修复后两次 BSE 浏览器任务与一次 Cube Bash 任务成功；最终 checkpoint 以修复后结果为验收依据。
-- 来源说明仍适用：公众号原文在研究时被验证码拦截，因此架构归纳依据官方 prototype 仓库及文档，转载只作为补充参考，不声称直接读取过被拦截的原文。
+- 来源更新：本节记录的是先前调研阶段未能直接读取公众号原文的情况。用户于 2026-11-29 提供原文 PDF 后，已经直接阅读并据此补充机制分析及网页 E2E 覆盖；现行详细记录见 [`superagent-original-article-e2e-coverage-2026-11-29.md`](superagent-original-article-e2e-coverage-2026-11-29.md)。
