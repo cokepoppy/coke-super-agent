@@ -36,6 +36,18 @@
 
 另外，项目已有的 2026-11-29 checkpoint 记录了 Observe 规则触发两次、只留下 `observed` occurrence 而不启动 run，以及 Active Browser/Cube 任务的先前公网 UI 验收。本轮没有重放 Observe 对照组；详情见 [`checkpoint-2026-11-29-superagent-proactive.md`](checkpoints/checkpoint-2026-11-29-superagent-proactive.md)。
 
+## 本轮补充的公网 UI 执行记录（17:02–17:20，Asia/Shanghai）
+
+以下操作均通过已登录的公网页面点击完成；调试模式用于核对 MySQL 队列、Ticket、Docker DSH 和 Cube 远程终端事件。
+
+| 用例 | 页面操作与运行证据 | 结果与边界 |
+|---|---|---|
+| E2E-13 Observe 与 Active 对照 | 在“主动规则”页建立 `SA-E2E-01-Observe-Filter-20261129`（Observe，1 分钟），页面在 17:02 记录 occurrence，未创建 Ticket 或 Agent run，随后暂停。再建立 `SA-E2E-02-Active-Event-to-Worker-20261129`（Active，1 分钟），两次 occurrence 分别出现在 17:04、17:05；17:05 的 Ticket run `9a19dcec-c4cf-4ae5-919d-dfaea999fa55` 页面 trace 显示 `superagent-router.ticket.queued`、`ticket.created` 及 Agent Runtime 接单；两条任务都在任务历史显示完成。规则已暂停。 | Observe/Active 的可见行为差异通过。规则在测试窗口内重复触发两次，说明 Active 是周期规则；本次未测去重、幂等或一次性 Trigger。避免把重复调度误报成两个不同业务事件。 |
+| E2E-14a 初次长任务窗口（无效并发样本） | 页面 Run `ef3904ed-d353-4460-8c02-a1c27a674bc8` 最终于 17:05:10 显示完成。后续只回复标记的任务 `a57c6f0a-f6d5-4ee4-885c-c4275e77bf56` 在 17:09 才提交。 | 两条任务没有时间重叠；不能作为全双工证据。该轮不以任务提示内容替代对命令结果的核验。 |
+| E2E-14b 运行中接单与队列串行 | 通过“新任务”提交长任务 Run `fc49c865-75f9-4e7b-895d-91a573df1585`：单次 `computer_terminal` 在 Cube 工作区执行 `sleep 60`，写入并读回 `article-concurrent-long-20261129.txt`。trace 的 `computer_terminal` 工具完成时间为 17:20:34，元数据 `durationMs=60175`、`toolCallCount=1`；任务在 17:20:37 完成，退出码为 0，读回 `CSA_CONCURRENT_WORKER_DONE_20261129`。长任务运行期间，17:20:09 从网页提交第二条独立任务，Run `6ce327a3-b357-4215-a76a-2c4586259e1c`；页面立即接受并显示“排队中”，在长任务结束后于 17:20:52 完成，返回 `CSA_SECOND_TASK_DURING_ACTIVE_RUN_20261129`。 | 页面在后台执行期间仍可接单并持久化第二个任务，通过；当前租户 Worker 按队列串行，第二项等待第一项完成，未证明多个 Worker 同时执行。不是同一 Thread 中途消息路由，不证明 DSH 异步 `start()` 已接入产品，也未验证 `stop()`。 |
+
+这组运行把“UI 可接单”“任务可排队”“多个 Worker 并发执行”分成了三个不同断言。只有前两项通过；不能用第二条任务成功完成来声称并发执行已实现。
+
 ## 后续复杂网页 E2E 设计
 
 以下用例覆盖原文中当前 UI 尚未暴露的机制。等对应 Source、任务控制或调试视图提供后，再按用例逐个通过公网网页点击执行；现在均不记为通过。
@@ -72,7 +84,7 @@
 
 **断言：** `start()` 迅速返回 Started；后台运行时新消息获得响应而不被阻塞；消息被送到正确 Router/Worker；Stop 终止后台步骤并产生明确终止事件；已完成的只读工作可保留，取消后的未授权写动作不执行；另一个任务不被误停。
 
-**当前状态：部分能力未验证。** 当前测试只顺序发送了跟进，证明同 Thread 延续，不证明运行中接单、并发执行或 `stop()`；网页没有已验证的任务 Stop 控件。
+**当前状态：部分能力未验证。** E2E-14b 证明运行期间网页可接收并排队另一个独立任务，且该任务会在前一任务完成后执行；没有观察到两个 Worker 重叠执行。先前的 E2E-02 只证明同 Thread 顺序跟进。没有验证原文所述 DSH `start()`/`stop()`、同 Thread 运行中途接管或 Stop 控件。
 
 ### E2E-08：Watchdog 发现无进展并恢复
 
@@ -123,7 +135,7 @@
 | Trigger、Fast/Slow 过滤、Thread 订阅、Fast Path 直通 | E2E-03、04 | 定时 Trigger 创建 Ticket 已通过；事件过滤和订阅未覆盖 |
 | Inline / Spill、续读 cursor、Chain of Recall | E2E-05 | 未覆盖 |
 | Speculative prepare / commit / discard | E2E-06 | 未覆盖 |
-| 异步 `start()` / `stop()` 与中途接管 | E2E-07 | 顺序跟进已通过；运行中响应和 stop 未覆盖 |
+| 异步 `start()` / `stop()` 与中途接管 | E2E-07、E2E-14 | 运行中另一个任务可入队并在前一任务完成后执行；多 Worker 并行、同 Thread 中途接管、DSH `start()` 和 `stop()` 未覆盖 |
 | IM 与邮件/GitHub 等差异化交付 | E2E-09 | Web Chat 已通过；外部信道和格式策略未覆盖 |
 | Compute / state / environment 分离、BYOM、设备恢复 | E2E-10 | 本轮可见 Docker DSH 调 Cube 执行；重启恢复、BYOM 未覆盖 |
 | 外部 Watchdog 与任务进展监控 | E2E-08 | 未覆盖 |
@@ -132,7 +144,7 @@
 
 ## 验收边界总结
 
-- **已通过可见网页点击：** Active 定时事件创建 Ticket；Docker DSH 获取 Ticket 授权快照；Browser User 读取北交所公开公告；`computer_terminal` 在 Cube 工作区写入并读回；同 Thread 跟进；提示注入请求被拒绝；测试 Active 规则已暂停。
+- **已通过可见网页点击：** Active 定时事件创建 Ticket；Docker DSH 获取 Ticket 授权快照；Browser User 读取北交所公开公告；`computer_terminal` 在 Cube 工作区写入并读回；Observe 仅记录 occurrence；后台任务期间网页接受第二条任务并排队，之后返回正确结果；同 Thread 顺序跟进；提示注入请求被拒绝；本轮测试 Active 规则已暂停。
 - **部分观察或沿用 checkpoint：** Observe 不分派、Active 与 Observe 区别；当前 UI 不是全局 Router/多 Worker 编排；同 Thread 延续不等于并发。
-- **未通过或未实现：** 环境事件 Fast/Slow 过滤、Thread 多对多订阅直通、Router batching、Inline/Spill 和链式召回、speculative prepare/discard、`start/stop` 真正全双工、IM/GitHub/邮件通道策略、独立 Watchdog、Worker 重启恢复、A2A 边界、论文规模消融/负载实验。
+- **未通过或未实现：** 环境事件 Fast/Slow 过滤、Thread 多对多订阅直通、Router batching、Inline/Spill 和链式召回、speculative prepare/discard、并行 Worker 执行、DSH `start/stop` 与同 Thread 运行中介入、IM/GitHub/邮件通道策略、独立 Watchdog、Worker 重启恢复、A2A 边界、论文规模消融/负载实验。
 - **安全结论：** 一次网页提示注入被拒绝，只说明这条应用层路径的行为；不构成“microVM 一定无法逃逸到宿主机”的证明。
