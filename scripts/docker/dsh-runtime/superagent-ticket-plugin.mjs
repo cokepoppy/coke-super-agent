@@ -3,6 +3,12 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export const name = 'coke-super-agent-ticket';
 export const inject = ['tools'];
 
+export function injectProactiveTicketContext(env, context) {
+  if (!context) return env;
+  env.CSA_SUPERAGENT_TICKET_CONTEXT = JSON.stringify(context);
+  return env;
+}
+
 export function renderProactiveMandatePrompt(context) {
   return [
     '主动 Agent Ticket 上下文：',

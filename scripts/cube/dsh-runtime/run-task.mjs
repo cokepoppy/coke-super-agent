@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { dshSessionDirectory } from './session-directory.ts';
 import { maxSessionRunDurationMs, maxSessionRunSteps } from './session-budget.mjs';
-import { renderProactiveMandatePrompt } from '../../docker/dsh-runtime/superagent-ticket-plugin.mjs';
+import { injectProactiveTicketContext, renderProactiveMandatePrompt } from '../../docker/dsh-runtime/superagent-ticket-plugin.mjs';
 
 if (process.env.CSA_DSH_BUNDLE_IMPORT_SMOKE === '1') {
   const { DeepSeekHarness } = await import('@deepseek-ai/dsh-sdk-client');
@@ -391,6 +391,7 @@ Object.assign(launchEnv, {
   COKE_DSH_TASK_WORKSPACE: taskWorkspace,
   COKE_DSH_LEGACY_TASK_WORKSPACE: `/var/lib/csa-agent-runtime/tasks/${task.threadId}`,
 });
+injectProactiveTicketContext(launchEnv, proactiveTicket);
 if (remoteTerminalEnabled) {
   launchEnv.COKE_CUBE_TERMINAL_BRIDGE_URL = task.terminalBridgeUrl;
   launchEnv.COKE_CUBE_TERMINAL_BRIDGE_TOKEN = task.terminalBridgeToken;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, renderProactiveMandatePrompt } from './superagent-ticket-plugin.mjs';
+import { apply, injectProactiveTicketContext, renderProactiveMandatePrompt } from './superagent-ticket-plugin.mjs';
 
 const context = {
   ticketId: '123e4567-e89b-42d3-a456-426614174000',
@@ -10,6 +10,18 @@ const context = {
   source: 'schedule',
   scheduledFor: '2026-11-28T04:00:00.000Z',
 };
+
+test('proactive DSH child environment receives the immutable ticket context', () => {
+  const launchEnv = { HOME: '/tmp/dsh-home' };
+  assert.equal(injectProactiveTicketContext(launchEnv, context), launchEnv);
+  assert.deepEqual(JSON.parse(launchEnv.CSA_SUPERAGENT_TICKET_CONTEXT), context);
+});
+
+test('ordinary DSH sessions do not receive proactive ticket context', () => {
+  const launchEnv = { HOME: '/tmp/dsh-home' };
+  injectProactiveTicketContext(launchEnv, null);
+  assert.equal(Object.hasOwn(launchEnv, 'CSA_SUPERAGENT_TICKET_CONTEXT'), false);
+});
 
 test('proactive ticket plugin returns the immutable ticket context without side effects', async () => {
   const previous = process.env.CSA_SUPERAGENT_TICKET_CONTEXT;
