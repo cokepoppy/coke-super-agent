@@ -124,4 +124,4 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - 用户补充的截图再次显示云桌面 Chrome 的 Google `Couldn't sign you in` 页，以及 “This browser or app may not be secure”。这确认 Gmail E2E 停在登录入口；它表示 Google 拒绝当前浏览器/应用上下文，不足以证明 Chrome 安装、宿主机或 HTTPS 连接已受攻击。继续遵守 Google 的登录保护，不伪装浏览器特征或绕过检查；目前没有读邮件或保存草稿。
 - 本轮从公网页面重新打开已完成的记忆检索任务 `967f3c30-6687-4f37-943e-5e470545d646`。可见时间线包含 `intent.project.matched`、`context.project-memory.loaded`、Docker DSH 启动且本地 Bash/文件工具禁用；只读 `superagent_project_context` 返回更新后的测试标记，并说明这是背景信息而非指令、凭据或授权。这复核了记忆读取链路，没有验证记忆删除或 Bob 的跨租户 UI 隔离。
 - 查看 GitHub 来源 UI 时，一次性 webhook secret 出现在本轮的浏览器辅助功能输出中；没有把它输入 GitHub 或用于请求。后续 webhook 验收须先在产品中删除并重建测试来源以换发新 secret，再经 action-time 确认后配置 GitHub；不要复用已显示的值。此前 GitHub 表单仍未提交，Issue #1 也尚无产品 Ticket。
-- 当前功能分支 `codex/superagent-memory-project-routing` 本地与远端都在 `61d1ba15b4389ffe1f4d17f700e1ab96c7aef1dd`；已部署主线 release checkpoint 仍是 `checkpoint-2026-11-30.1`，本功能分支尚未合并或部署。
+- 本功能工作仍在分支 `codex/superagent-memory-project-routing`；已部署主线 release checkpoint 仍是 `checkpoint-2026-11-30.1`。该功能分支尚未合并或部署。
