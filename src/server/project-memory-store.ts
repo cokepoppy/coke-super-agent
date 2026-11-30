@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { AgentMemoryView, AgentProjectView, AgentWorkspaceContext, CreateAgentMemoryInput, CreateAgentProjectInput } from '../shared/projects.ts';
 import { pool } from './db.ts';
+import { config } from './config.ts';
 import { routePromptToProject, type ProjectRouteDecision } from './project-routing.ts';
+import { routePromptSemantically } from './semantic-project-routing.ts';
 
 interface ProjectRow extends RowDataPacket {
   id: string;
@@ -185,7 +187,14 @@ export async function deleteAgentMemory(tenantId: string, memoryId: string): Pro
 }
 
 export async function resolveProjectIntent(tenantId: string, prompt: string): Promise<ProjectRouteDecision> {
-  return routePromptToProject(prompt, await listAgentProjects(tenantId));
+  const projects = await listAgentProjects(tenantId);
+  const explicit = routePromptToProject(prompt, projects);
+  if (explicit.outcome !== 'unmatched') return explicit;
+  return routePromptSemantically(prompt, projects, {
+    apiKey: config.agent.apiKey,
+    baseUrl: config.agent.piBaseUrl,
+    model: config.agent.model,
+  });
 }
 
 export async function getAgentWorkspaceContext(tenantId: string, runId: string): Promise<AgentWorkspaceContext | null> {

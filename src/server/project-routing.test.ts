@@ -14,9 +14,10 @@ test('routes a prompt to one project from its configured name or keyword', () =>
 });
 
 test('does not guess when project intent is missing or ambiguous', () => {
-  assert.deepEqual(routePromptToProject('帮我研究一下', projects), { project: null, candidateProjectIds: [], outcome: 'unmatched' });
+  assert.deepEqual(routePromptToProject('帮我研究一下', projects), { project: null, candidateProjectIds: [], outcome: 'unmatched', method: 'unmatched', confidence: null });
   const decision = routePromptToProject('比较 Coke Dots 和 Coke Super Agent', projects);
   assert.equal(decision.outcome, 'ambiguous');
+  assert.equal(decision.method, 'explicit-ambiguous');
   assert.equal(decision.project, null);
   assert.deepEqual(decision.candidateProjectIds, ['dots', 'super']);
 });

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { ActivityFeedItem, RunDetail, RunEventView, RunSummary, RunStatus, RunTraceEvent } from '../shared/types.ts';
 import type { AgentProjectView } from '../shared/projects.ts';
+import type { ProjectRouteDecision } from './project-routing.ts';
 import { pool } from './db.ts';
 import { config } from './config.ts';
 import { resolveProjectIntent } from './project-memory-store.ts';
@@ -65,7 +66,8 @@ function toEvent(row: EventRow): RunEventView {
   };
 }
 
-async function insertQueuedRun(connection: PoolConnection, tenantId: string, prompt: string, project: AgentProjectView | null, routeOutcome: string, candidateCount: number): Promise<{ runId: string; threadId: string }> {
+async function insertQueuedRun(connection: PoolConnection, tenantId: string, prompt: string, decision: ProjectRouteDecision): Promise<{ runId: string; threadId: string }> {
+  const project = decision.project;
   const threadId = randomUUID();
   const runId = randomUUID();
   const title = prompt.replace(/\s+/g, ' ').trim().slice(0, 160) || '新任务';
@@ -80,17 +82,21 @@ async function insertQueuedRun(connection: PoolConnection, tenantId: string, pro
     'INSERT INTO run_events (tenant_id, run_id, sequence_no, event_type, payload) VALUES (?, ?, 2, \'debug\', ?)',
     [tenantId, runId, JSON.stringify(sanitizeRunTrace({ component: 'api', stage: 'task.created', level: 'info', message: '任务请求已校验并写入 MySQL 队列。' }))],
   );
-  const routeMessage = routeOutcome === 'matched'
-    ? `任务意图匹配到项目“${project?.name || ''}”。`
-    : routeOutcome === 'ambiguous' ? '任务同时匹配多个项目，保留为未归类任务。' : '没有匹配到已配置项目，保留为未归类任务。';
+  const routeMessage = decision.outcome === 'matched'
+    ? decision.method === 'deepseek-semantic' ? `DeepSeek 意图识别将任务归类到项目“${project?.name || ''}”。` : `任务意图匹配到项目“${project?.name || ''}”。`
+    : decision.outcome === 'ambiguous' ? '任务同时匹配多个项目，保留为未归类任务。'
+      : decision.method === 'deepseek-semantic-unmatched' ? 'DeepSeek 意图识别未达到归类条件，任务保留为未归类。'
+        : decision.method === 'deepseek-semantic-fallback' ? 'DeepSeek 意图识别暂不可用，任务保留为未归类。'
+          : '没有匹配到已配置项目，保留为未归类任务。';
   await connection.execute(
     'INSERT INTO run_events (tenant_id, run_id, sequence_no, event_type, payload) VALUES (?, ?, 3, \'debug\', ?)',
     [tenantId, runId, JSON.stringify(sanitizeRunTrace({
       component: 'superagent-router',
-      stage: `intent.project.${routeOutcome}`,
-      level: routeOutcome === 'ambiguous' ? 'warning' : 'info',
+      stage: `intent.project.${decision.outcome}`,
+      level: decision.outcome === 'ambiguous' ? 'warning' : 'info',
       message: routeMessage,
-      details: { method: 'configured-name-or-keyword', projectId: project?.id || null, candidateCount },
+    durationMs: decision.durationMs,
+    details: { method: decision.method, projectId: project?.id || null, candidateCount: decision.candidateProjectIds.length, confidence: decision.confidence, reason: decision.reason || null },
     }))],
   );
   return { runId, threadId };
@@ -162,7 +168,7 @@ export async function createQueuedRun(tenantId: string, promptValue: unknown): P
   let committed = false;
   try {
     await connection.beginTransaction();
-    const { runId } = await insertQueuedRun(connection, tenantId, prompt, decision.project, decision.outcome, decision.candidateProjectIds.length);
+    const { runId } = await insertQueuedRun(connection, tenantId, prompt, decision);
     await connection.commit();
     committed = true;
     writeRunLog({ tenantId, runId, sequence: 2, component: 'api', stage: 'task.created', level: 'info', message: '任务请求已校验并写入 MySQL 队列。' });

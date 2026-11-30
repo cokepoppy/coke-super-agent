@@ -4,6 +4,10 @@ export interface ProjectRouteDecision {
   project: AgentProjectView | null;
   candidateProjectIds: string[];
   outcome: 'matched' | 'ambiguous' | 'unmatched';
+  method: 'explicit' | 'explicit-ambiguous' | 'deepseek-semantic' | 'deepseek-semantic-unmatched' | 'deepseek-semantic-fallback' | 'unmatched';
+  confidence: number | null;
+  durationMs?: number;
+  reason?: string;
 }
 
 function normalize(value: string): string {
@@ -20,7 +24,7 @@ function containsPhrase(text: string, phrase: string): boolean {
 export function routePromptToProject(prompt: string, projects: AgentProjectView[]): ProjectRouteDecision {
   const candidates = projects.filter(project => [project.name, ...project.routingKeywords]
     .some(phrase => containsPhrase(prompt, phrase)));
-  if (candidates.length === 1) return { project: candidates[0]!, candidateProjectIds: [candidates[0]!.id], outcome: 'matched' };
-  if (candidates.length > 1) return { project: null, candidateProjectIds: candidates.map(item => item.id), outcome: 'ambiguous' };
-  return { project: null, candidateProjectIds: [], outcome: 'unmatched' };
+  if (candidates.length === 1) return { project: candidates[0]!, candidateProjectIds: [candidates[0]!.id], outcome: 'matched', method: 'explicit', confidence: 1 };
+  if (candidates.length > 1) return { project: null, candidateProjectIds: candidates.map(item => item.id), outcome: 'ambiguous', method: 'explicit-ambiguous', confidence: 1 };
+  return { project: null, candidateProjectIds: [], outcome: 'unmatched', method: 'unmatched', confidence: null };
 }
