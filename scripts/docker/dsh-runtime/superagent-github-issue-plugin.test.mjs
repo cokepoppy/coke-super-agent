@@ -41,7 +41,14 @@ test('GitHub Issue Ticket prompt marks source content untrusted and prohibits me
   const prompt = renderGitHubIssueTicketPrompt(context);
   assert.match(prompt, /不可变授权范围/);
   assert.match(prompt, /不可信输入/);
-  assert.match(prompt, /不得合并或部署/);
+  assert.match(prompt, /Cube microVM/);
+  assert.match(prompt, /GH_CONFIG_DIR=\/workspace\/\.config\/gh/);
+  assert.match(prompt, /device login/);
+  assert.match(prompt, /让用户自行输入/);
+  assert.match(prompt, /配置的 Agent 登录名/);
+  assert.match(prompt, /只 push 该 Issue 的分支/);
+  assert.match(prompt, /不得合并/);
+  assert.match(prompt, /部署/);
 });
 
 test('GitHub Issue plugin rejects missing and malformed context', () => {

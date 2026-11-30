@@ -24,6 +24,12 @@ DeepSeek 的 `dsh-superagent` 提供了可参考的主动 Agent 原型，不是�
 | 持久记忆 | Prototype 文档描述 Session/Ticket 输入和工作目录；没有 Dots 式用户记忆管理产品 | 新增租户全局或项目级记忆，可创建、编辑、删除；Worker 只收到全局记忆及当前项目记忆 | 按 Dots 研究记录，记忆由用户明确保存，不从聊天自动提取；每次最多 20 条、最多 8,000 字符 |
 | 控制与观察 | Panel 聚焦等人处理的 Ticket；Observe/Auto、stop 和恢复语义较完整 | 新增 GitHub 来源设置页，展示 Observe/Active、allowlist 和最近 delivery；活动可打开对应任务 | 还没有 Trigger/Eval/Assignment/订阅专用面板、外部 Watchdog 或飞书跨来源信道 |
 
+### GitHub Executor 对照
+
+上游 prototype 的 GitHub Source 配置独立的 GitHub CLI wrapper、Agent 登录账号和仓库；保存时会检查该账号能否 push。Execution 文档说明 Worker 使用该账号的 `gh`，这些 wrapper 和目录约定只是默认值，不是安全边界。[GitHub Source](https://raw.githubusercontent.com/deepseek-ai/dsh-superagent-prototype/main/src/sources/github.ts) [Execution](https://raw.githubusercontent.com/deepseek-ai/dsh-superagent-prototype/main/docs/003-execution.md)
+
+Coke Super Agent 把对应的 Git 命令留在租户 Cube microVM，通过 `GH_CONFIG_DIR=/workspace/.config/gh` 保存独立 CLI 登录；未登录时由 DSH 打开 device login 页面并请求用户接管，登录完成后核对 GitHub 登录名与来源配置的 Agent 名称。DSH 本地 Bash 仍禁用，控制面和 DSH Docker 不接收 GitHub token。因为 guest Bash 保持开放，同一租户 guest 中的命令可以读取这个 GitHub CLI 身份；因此只应登录专用 Agent 账号，并且只授予来源仓库所需的写权限。当前这只是已写入 Worker 指令的执行方案，实际 CLI 安装、device login、push 与 PR 仍待 UI E2E 验证。
+
 ## Coke Dots 机制复用
 
 Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调度、来源授权、事件去重、私有记忆、研究执行、活动/通知、审批审计和资源观测；用户笔记按租户明确管理，并在相关任务中作为背景传入。该产品决策避免把“向量召回”或聊天内容自动抽取误当作可靠记忆。[Dots 主动研究可行性](../../coke-dots/research/openai-dots-proactive-research-feasibility-2026-10-10.md) [Dots 研究索引与实现记录](../../coke-dots/research/README.md)
@@ -44,7 +50,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - 项目与记忆继续由租户 ID 查询和修改；跨租户资源表现为不存在。
 - GitHub 来源可生成一次性 Webhook Secret（AES-GCM 加密保存），面板提供设置 URL；Webhook 入口按原始 body 校验 HMAC-SHA256，并按 GitHub delivery ID 去重。
 - 默认 Observe；Active 新 Issue 只有来源允许名单中的用户明确写 `@<agent-login>` 才创建 Ticket。已建立的同 Issue Thread 后续评论作为上下文串行排队，不更改原始授权快照。
-- GitHub Ticket 经只读 `superagent_github_issue_context` 工具传入 Docker DSH；本功能没有 GitHub token / API 写入代理，PR 需要租户云电脑现有 GitHub 登录能力，仍待真实验收。
+- GitHub Ticket 经只读 `superagent_github_issue_context` 工具传入 Docker DSH；仓库命令仍只在 Cube microVM 运行。Issue Worker 提示使用 Cube 内 `gh` CLI 和 `GH_CONFIG_DIR=/workspace/.config/gh`，登录缺失时走云电脑 device-login handoff；核对账号与配置 Agent 登录名、仓库写权限后才推送该 Issue 分支并尝试创建 PR，不会合并或部署。GitHub CLI 的实际安装、登录、push 与 PR 创建尚未通过产品 UI 验收，GitHub 登录态也不由 DSH Docker 或控制面读取。
 - 已通过（本轮更新后）：`npm run build`；`npm run test:dsh-runtime`（19/19）；`node --test src/server/github-source-policy.test.ts src/server/project-routing.test.ts`（6/6）；shell/Node 语法检查和 `git diff --check`。
 - 未运行：MySQL API 集成测试。当前工作区没有 `.env`，进程环境中也没有 API 测试所需的 Alice/Bob 测试密码；没有读取、打印或寻找其他凭证。
 - 未部署：浏览器控制面本轮两次超时。没有通过公开页面验证新 UI，没有登录 Gmail、读取邮件或创建草稿。HTTP/构建结果不能代替网页点击验收。
@@ -94,7 +100,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 3. 在公开产品 UI 查看 branch、diff、测试摘要和 PR 链接；仅准备可审查 PR，不自动合并。
 4. 重放同一事件确认不会重复创建 Ticket/PR；向原 Issue 追加跟进，确认由正确 Ticket 处理；超出授权范围时停止并展示明确问题。
 
-**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；尚未配置真实仓库 Webhook，也没有 GitHub 写入代理/凭证、分支 push、测试和 PR 的公开 UI E2E。不能声称这条端到端链路已可用。
+**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；Worker 提示按上游方案在 Cube microVM 中使用专用 Agent GitHub CLI 身份，但真实仓库 Webhook、登录 handoff、分支 push、测试和 PR 的公开 UI E2E 均尚未执行。不能声称这条端到端链路已可用。
 
 ## 当前边界
 

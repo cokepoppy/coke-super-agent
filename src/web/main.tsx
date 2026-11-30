@@ -529,7 +529,7 @@ function GitHubSourcesPanel({ onOpenTask }: { onOpenTask: (id: string) => void }
         </article>)}
       </section>
     </div>
-    <p className="proactive-footnote">Webhook 使用 HMAC SHA-256 验签并按 GitHub delivery ID 去重。Active Issue 会按同一 Issue Thread 串行创建任务；本页还不提供自动 Git push 或 PR API，是否能完成 PR 取决于租户云电脑中的 GitHub 登录状态。</p>
+    <p className="proactive-footnote">Webhook 使用 HMAC SHA-256 验签并按 GitHub delivery ID 去重。Active Issue 会按同一 Issue Thread 串行创建任务。需要 push 分支或创建 PR 时，Agent 会在租户 Cube microVM 内检查 GitHub CLI 登录；未登录会请求你通过云电脑完成 device login。建议使用仅对这个仓库有写权限的专用 Agent 账号；凭据保存在租户 microVM，不会注入 Docker DSH。Agent 不会合并或部署。</p>
   </section>;
 }
 
