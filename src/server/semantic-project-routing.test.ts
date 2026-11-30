@@ -23,10 +23,13 @@ test('routes a paraphrased task through a validated DeepSeek semantic decision',
 
   assert.equal(requestUrl, 'https://api.deepseek.com/chat/completions');
   assert.equal((requestInit?.headers as Record<string, string>).authorization, 'Bearer test-only-secret');
-  const body = JSON.parse(String(requestInit?.body)) as { response_format: { type: string }; messages: Array<{ role: string; content: string }> };
+  const body = JSON.parse(String(requestInit?.body)) as { response_format: { type: string }; thinking: { type: string }; max_tokens: number; messages: Array<{ role: string; content: string }> };
   assert.deepEqual(body.response_format, { type: 'json_object' });
+  assert.deepEqual(body.thinking, { type: 'disabled' });
+  assert.equal(body.max_tokens, 384);
   assert.equal(body.messages[1]?.role, 'user');
   assert.match(body.messages[1]?.content || '', /桌面自动化/);
+  assert.match(body.messages[0]?.content || '', /严格只输出 JSON/);
   assert.equal(decision.outcome, 'matched');
   assert.equal(decision.method, 'deepseek-semantic');
   assert.equal(decision.project?.id, 'dots');
@@ -46,6 +49,24 @@ test('keeps low-confidence, unknown-project and malformed model output unassigne
     assert.equal(decision.project, null);
     assert.equal(decision.outcome, 'unmatched');
     assert.ok(['deepseek-semantic-unmatched', 'deepseek-semantic-fallback'].includes(decision.method));
+  }
+});
+
+test('reports safe failure categories for truncated, blank and non-text model output', async () => {
+  const replies: Array<{ finish_reason: string; message: { content?: unknown } }> = [
+    { finish_reason: 'length', message: { content: '{"projectId":"dots"' } },
+    { finish_reason: 'tool_calls', message: { content: null } },
+    { finish_reason: 'insufficient_system_resource', message: { content: null } },
+    { finish_reason: 'stop', message: { content: '   ' } },
+    { finish_reason: 'stop', message: { content: null } },
+  ];
+  const expectedReasons = ['output-truncated', 'unexpected-tool-call', 'inference-resource-exhausted', 'empty-output', 'non-text-output'];
+  for (const [index, choice] of replies.entries()) {
+    const fetchMock: typeof fetch = async () => new Response(JSON.stringify({ choices: [choice] }), { status: 200 });
+    const decision = await routePromptSemantically('研究我之前配置的自动化工作偏好', projects, config, fetchMock);
+    assert.equal(decision.project, null);
+    assert.equal(decision.outcome, 'unmatched');
+    assert.equal(decision.reason, expectedReasons[index]);
   }
 });
 

@@ -171,3 +171,11 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - 用户提供的最新截图再次显示：拒绝发生在租户 Docker 云桌面 Chrome 的 Google 登录页，文案为 `Couldn't sign you in — This browser or app may not be secure`。Google 官方说明会阻止由软件自动化控制的浏览器登录，同时把 Chrome 列为支持浏览器；这说明截图指向当前受自动化控制的登录上下文，不是“Chrome 已被攻破”的证据。[Google 支持的浏览器登录说明](https://support.google.com/accounts/answer/7675428?hl=en)
 - 当前 Browser User 的启动器添加了 `--remote-debugging-pipe`，这是与自动化控制一致的线索，但 Google 页面没有指出具体触发因素，不能宣称该 flag 已被证实为根因。未尝试伪装、移除 Google 的保护或注入登录 cookie。此前 Gmail 的 E2E run 处于 `waiting_for_user`；这张图显示该登录入口不提供可继续的普通登录/验证码流。
 - 因此本次没有读取 Gmail 最近 5 封邮件，也没有创建或保存进展草稿。需要后续选择 Google 支持的真人浏览路径或经用户授权的 Gmail OAuth 集成；目前不把未发生的邮件读取/草稿保存当成验收结果。
+
+### 线上语义分类失败诊断
+
+- 2026-11-30 公网页面新任务 `0ac7e399-40b8-4a62-89fa-b9c4571db843` 的 `intent.project.unmatched` trace 显示 `method=deepseek-semantic-fallback`、`reason=invalid-response`。旧代码把输出截断、非文本内容和非对象 JSON 合并成同一个 reason，因此不能仅凭该 trace 断定具体 API 返回形态。
+- 使用本机部署环境配置发起的最小化 DeepSeek Chat Completions 探针没有输出密钥或原始模型文本：`deepseek-flash`、HTTP 200、`finish_reason=stop`，JSON 可解析并返回白名单候选 `dots` / confidence `0.96`。这排除了该时刻 API key、端点和基础 JSON 请求普遍失效，但没有复现线上完整租户项目目录，不能说明最初失败的确切原因。
+- DeepSeek 最新官方 JSON Output 文档说明：非 JSON 内容可能被转换成空格，`finish_reason=stop` 仍会返回空内容；Chat Completions 文档也列出 `length` 等中断原因。分类请求现显式要求只输出 JSON、附结构例子，关闭 thinking 并将 192 token 上限提高至 384；trace reason 细分为 `output-truncated`、`output-filtered`、`empty-output`、`non-text-output` 等，不记录提示词或模型原文。[JSON Output](https://api-docs.deepseek.com/guides/json_mode/) [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
+- 修改后本地构建通过；项目路由和语义路由共 6/6 测试通过，`git diff --check` 通过。更新后的公开 API 部署和新的网页分类验收仍待完成；需要用新 trace 区分旧线上失败形态是否由 thinking/token 截断或空输出引起。
+- Google 登录页面按官方安全策略会拒绝由软件自动化控制的浏览器；Chrome 本身仍是支持浏览器。当前租户云桌面正由 Browser User 自动化控制，所以 Gmail 登录用例要记为 Google 登录策略阻挡。不要伪装自动化或绕过该策略；尚未读取邮件或保存草稿。[Google 支持的浏览器说明](https://support.google.com/accounts/answer/7675428?hl=en)
