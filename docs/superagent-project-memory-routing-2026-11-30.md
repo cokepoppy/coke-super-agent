@@ -173,7 +173,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - 新增 helper 与回归用例，并扩展 API 集成用例为临时空项目租户验证短路结果；当前环境没有设置 `MYSQL_USER` / `MYSQL_PASSWORD`，所以 API 集成用例未运行。定向路由、语义路由、DSH prompt 与短路 helper 测试 12/12 通过，`npm run build` 和 `git diff --check` 通过。
 - 这项修复仅在 `codex/superagent-memory-project-routing`，尚未打入 Docker DSH 桌面镜像、部署或通过公网页面点击验收。由于用户指出 Chrome 不安全，后续暂停该 Chrome 和云桌面上的登录/点击操作；Google 的拒绝页说明当前登录上下文被拒绝，不能据此断言 Chrome 安装或宿主机已受攻击。未读取 Gmail，也未创建草稿。
 - 用户随后提醒“CHROME IS NOT SAFE”。本机 Computer Use 库存只显示 Chrome 标签；Safari 应用调用超时。没有再操作任何 Chrome 标签或打开 Google 登录页，也未通过 Gmail API 替代可见 UI 验收。
-- 新增 DSH Browser 拒绝检测：只有在 `accounts.google.com` 页面同时出现“Couldn't sign you in / 无法登录”和“this browser or app may not be secure / 浏览器或应用可能不安全”时，写入权限为 `0600` 的用户接管文件，返回固定停止原因，并发出 `browser.signin.google-automation-refused` trace。电脑/浏览器工具执行前会检查当前页面；命中后立即阻止后续电脑及 Cube 终端操作。DSH prompt 明确禁止重试或要求用户在该 Chrome 会话输入凭据。单测覆盖拒绝页识别、普通登录页不误报、handoff 文件写入和终端拒绝；未在真实浏览器复现，尚未构建桌面镜像或部署。
+- 新增 DSH Browser 拒绝检测：只有在 `accounts.google.com` 页面同时出现“Couldn't sign you in / 无法登录”和“this browser or app may not be secure / 浏览器或应用可能不安全”时，写入权限为 `0600` 的用户接管文件，返回固定停止原因，并发出 `browser.signin.google-automation-refused` trace。电脑/浏览器工具执行前会检查当前页面；命中后立即阻止后续电脑及 Cube 终端操作。DSH prompt 明确禁止重试或要求用户在该 Chrome 会话输入凭据。`npm run test:dsh-runtime` 共 28/28 通过，覆盖拒绝页识别、handoff 文件写入、终端拒绝及项目/主动任务插件契约；未在真实浏览器复现，尚未构建桌面镜像或部署。
 
 ### Gmail 浏览器阻塞更新
 
