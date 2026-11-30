@@ -1,3 +1,5 @@
+import { access } from 'node:fs/promises';
+
 const maxCommandLength = 64 * 1024;
 const maxOutputLength = 48 * 1024;
 const minimumTimeoutMs = 60_000;
@@ -5,6 +7,17 @@ const bridgeResponseGraceMs = 60_000;
 
 export const name = 'coke-super-agent-remote-terminal';
 export const inject = ['tools'];
+
+async function ensureAgentControl() {
+  const handoffFile = process.env.COKE_AGENT_HANDOFF_FILE || '';
+  if (!handoffFile) return;
+  try {
+    await access(handoffFile);
+    throw new Error('The owner must complete the requested sign-in or verification and ask to continue before the Agent uses the terminal again.');
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+}
 
 function bridgeConfiguration() {
   const rawUrl = process.env.COKE_CUBE_TERMINAL_BRIDGE_URL || '';
@@ -80,6 +93,7 @@ export function apply(ctx) {
     },
     async execute(args, execution) {
       if (execution.signal?.aborted) throw execution.signal.reason || new Error('Task stopped.');
+      await ensureAgentControl();
       if (typeof args.command !== 'string' || !args.command.trim() || args.command.length > maxCommandLength || args.command.includes('\0')) {
         throw new Error('Remote Bash command is invalid.');
       }
