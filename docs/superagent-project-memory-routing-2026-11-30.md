@@ -125,6 +125,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 ### E2E-GITHUB-02：Issue → 项目 → 分支 → 测试 → PR
 
 1. 在 `cokepoppy/coke-super-agent` 用公开 UI 创建受控 Issue，标题为 `E2E: reject boolean proactive interval values`，正文由允许账号明确写 `@c-m-ai-copilot`。当前 default-branch 函数实测把 `intervalMinutes: true` 通过 `Number(true)` 转成 1 并接受为 Observe 一分钟规则；Issue 要求拒绝布尔值/数组等非数字类型，保留明确支持的整数和边界，并增加回归测试。
+   2026-11-30 通过只读 GitHub 文件读取再次确认：default-branch `src/server/proactive-policy.ts` blob `62713ddd0e71abd050e758f7edb64b3bbeca32c8` 在数字类型检查失败时仍调用 `Number(rawInterval)`；`src/server/proactive-policy.test.ts` blob `64339413e7eed85a81a0c7264bcc9210ce48971a` 没有布尔值用例。Issue 的准确验收是只接受 JSON number 且为 1–10080 的 safe integer，拒绝 true/false 与其他非 number，保留 Observe 默认和边界，并运行 policy/API tests 与 build；在租户 Cube workspace 的单一 issue 分支完成并创建 draft PR，不 merge/deploy。
 2. 真实 GitHub Webhook delivery 必须经过产品签名校验及 allowlist/Active admission；Ticket 归入项目 `E2E GitHub issue workflow 20261130`。DSH 先调用只读 `superagent_github_issue_context`，确认不可变 Ticket 授权范围。
 3. Ticket 在租户 Cube microVM 的独立工作目录建立单一 issue 分支、修改验证逻辑和测试，并运行 `npm test`、`npm run build`。guest `gh` 缺少登录时，通过产品云电脑 device-login handoff 交由用户完成；不索取或读取聊天中的凭据。
 4. 在公开产品 UI 核对 branch、diff、测试摘要及 draft PR 链接；仅准备可审查 PR，不自动合并或部署。完成单次验收后把来源切回 Observe。
