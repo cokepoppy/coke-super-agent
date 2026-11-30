@@ -58,7 +58,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - 已通过：`npm run build`；`npm run test:dsh-runtime`（21/21，含 handoff pending 时阻止 Cube terminal 与 runtime key 包含 remote terminal plugin 的回归测试）；`node --test src/server/github-source-policy.test.ts src/server/project-routing.test.ts`（6/6）；API 集成测试（6/6）；shell/Node 语法检查和 `git diff --check`。
 - API 集成使用专用测试 MySQL `127.0.0.1:13317` 的随机 schema 与临时用户，Alice/Bob 测试密码和 token 加密 key 均为本次随机值；未连接共享应用库 `13306`，未启动 Agent Runtime scanner。测试结束后 schema 与用户均已确认删除。
 - 首次 API 集成暴露 `getGitHubIssueTicketContext` 查询 `github_deliveries.repository`（该表无此列）的错误；已改从关联 `github_issue_threads.repository` 读取，重跑后全 6 项通过。
-- 未部署：三次尝试可见浏览器控制均超时。没有通过公开页面验证新 UI，没有登录 Gmail、读取邮件或创建草稿。HTTP/构建结果不能代替网页点击验收。
+- 已部署并通过公开页面点击验收：项目创建、记忆创建/编辑、确定性路由、项目记忆加载，以及 Observe/Active 定时规则的实际行为，详见下方运行记录。
 
 ## 网页点击验收用例
 
@@ -70,7 +70,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 4. 编辑记忆并创建第二个任务，确认 Worker 读到新版本；删除记忆后再创建任务，确认工具输出已不含该记忆。
 5. 以 Bob 登录并检查列表为空，不能读取或修改 Alice 的项目与记忆。
 
-**状态：** 随机 schema API 集成已验证项目和全局记忆的创建、更新、删除，任务唯一匹配项目时的路由、Worker 上下文加载及跨租户拒绝；DSH 只读上下文插件定向测试通过。公网页面点击、真实 DSH 回复引用记忆仍未验收。
+**状态：** 公网页面点击通过创建项目和记忆、唯一词路由、编辑已保存记忆、运行中记忆更新传播。首个 run `48f331f3-aff3-4381-b214-d04638f84247` 可见 `intent.project.matched` 与 `context.project-memory.loaded`，DSH 通过只读 `superagent_project_context` 返回 marker `CSA_DOTS_MEMORY_20261130`。更新后 run `967f3c30-6687-4f37-943e-5e470545d646` 再次唯一命中同一项目，只调用该只读工具，并返回更新后的 `CSA_DOTS_MEMORY_UPDATED_20261130`；最终回复明确该内容是背景而非指令、凭据或授权。记忆删除后的公开 UI 检索和 Bob 跨租户登录仍未执行；隔离 schema API 集成及工具定向测试通过。
 
 ### E2E-PM-02：歧义路由不猜项目
 
@@ -78,7 +78,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 2. 提交同时包含两项目名称的聊天任务。
 3. 断言任务保持未归类、调试时间线显示 `intent.project.ambiguous`，Worker 只收到全局记忆而没有任一项目的专属记忆。
 
-**状态：** 路由单测与随机 schema API 集成均验证歧义时任务不归类且只加载全局记忆；产品 UI 点击仍未验收。
+**状态：** 公开 UI 点击 run `25293944-5881-45c9-be25-17569693d5b1` 可见 `intent.project.ambiguous`，任务保留未归类；DSH 没有调用项目上下文工具，也没有读取项目专属记忆。模型回复无法确认候选项目数量，但 Router 的确定性事件证明了歧义拒猜路径。路由单测与随机 schema API 集成另验证只加载全局记忆。
 
 ### E2E-GMAIL-01：读最近邮件并保存未发送草稿
 
@@ -86,7 +86,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 2. 只有当 Gmail 实际要求登录或验证码时才暂停，等待用户完成登录并告知已登录，再继续。
 3. 在 Gmail UI 检查这 5 封邮件及草稿内容；确认未发送。
 
-**状态：** 未执行。CUA 浏览器控制两次超时；本轮没有使用 Gmail API 或其他方式替代点击验收。
+**状态：** 已通过公开 UI 创建 Browser User 任务 `5c34ac46-8643-4155-ac34-cfe53b4f8f27`；Cube microVM、Docker DSH/桌面、Chrome CDP/noVNC、Cube PTY 工作区及 DSH 启动均在调试时间线中可见。Chrome 已实际到达 Google 登录页，任务按产品流程显示“等待你”。尚未读邮件或保存草稿；必须等 Alice 在云电脑完成登录/验证后继续同一 run。没有读取或索取凭据，亦未使用 Gmail API/连接器、终端或直接 HTTP。
 
 ### E2E-GITHUB-01：签名 Webhook → Observe / Active Admission → Ticket
 
@@ -96,7 +96,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 4. 用同一 `X-GitHub-Delivery` 重放 payload，确认返回 duplicate 且不产生第二个 Ticket。向已建立的 Issue Thread 追加一条非允许账号评论，确认它只作为 `context`，继承原 mandate 并排队在同一 Thread。
 5. 发送坏签名、别的仓库和 PR Webhook，确认分别被拒绝、忽略或标为不支持，不创建任务。
 
-**状态：** Webhook 验签/归一化/Admission 定向测试和随机 schema 上的 API 多租户集成均通过；真实 GitHub delivery 与公网页面点击尚未执行。
+**状态：** Webhook 验签/归一化/Admission 定向测试和随机 schema 上的 API 多租户集成均通过。公开 UI 的 GitHub 来源页已点击检查，当前尚无已配置来源；真实 GitHub delivery、Observe/Active Admission 和重复 delivery 的浏览器端闭环尚未执行。
 
 ### E2E-GITHUB-02：Issue → 项目 → 分支 → 测试 → PR
 
@@ -105,8 +105,8 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 3. 在公开产品 UI 查看 branch、diff、测试摘要和 PR 链接；仅准备可审查 PR，不自动合并。
 4. 重放同一事件确认不会重复创建 Ticket/PR；向原 Issue 追加跟进，确认由正确 Ticket 处理；超出授权范围时停止并展示明确问题。
 
-**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；Worker 提示按上游方案在 Cube microVM 中使用专用 Agent GitHub CLI 身份，但真实仓库 Webhook、登录 handoff、分支 push、测试和 PR 的公开 UI E2E 均尚未执行。不能声称这条端到端链路已可用。
+**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；Worker 提示按上游方案在 Cube microVM 中使用专用 Agent GitHub CLI 身份。公开 UI 当前没有配置 GitHub 来源；GitHub 只读查询确认 `cokepoppy/coke-super-agent` 当前无 open Issue。真实仓库 Webhook、登录 handoff、分支 push、测试和 PR 的公开 UI E2E 尚未执行，不能声称这条端到端链路已可用。
 
 ## 当前边界
 
-本分支实现了项目路由、用户明确维护的跨任务记忆、签名 GitHub Issue Webhook admission 与只读 Ticket context，不是 DeepSeek prototype 的完整移植，也不是 Dots 完整复刻。迁移和隔离 schema 数据库/API 集成已通过 6/6；当前缺少的是公网页面点击及运行中 Agent 的真实验收。Gmail 网页点击、真实 GitHub delivery、GitHub 分支 push/PR、飞书来源、完整 Thread 订阅/恢复、多 Ticket 并发、speculative discard、DSH `start/stop` 和外部 Watchdog 仍未通过产品 UI 验收。下一步恢复可用网页登录控制，执行 E2E-PM-01/02、E2E-GITHUB-01 与 E2E-GMAIL-01；E2E-GITHUB-02 需要通过同一产品 UI 完成 Issue 到 PR 验收。
+本分支实现了项目路由、用户明确维护的跨任务记忆、签名 GitHub Issue Webhook admission 与只读 Ticket context，不是 DeepSeek prototype 的完整移植，也不是 Dots 完整复刻。迁移和隔离 schema 数据库/API 集成已通过 6/6；项目记忆创建/编辑/唯一与歧义路由、Observe 只记录和 Active Trigger → Ticket → Browser → Cube 已通过公网页面点击。剩余重点是 Gmail 登录后的读取和草稿、真实 GitHub Source/Webhook/Issue → branch → tests → PR。飞书来源、完整 Thread 订阅/恢复、多 Ticket 并发、speculative discard、DSH `start/stop` 和外部 Watchdog 仍未通过产品 UI 验收。

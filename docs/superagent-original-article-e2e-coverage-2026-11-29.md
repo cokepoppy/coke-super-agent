@@ -148,3 +148,16 @@
 - **部分观察或沿用 checkpoint：** Observe 不分派、Active 与 Observe 区别；当前 UI 不是全局 Router/多 Worker 编排；同 Thread 延续不等于并发。
 - **未通过或未实现：** 环境事件 Fast/Slow 过滤、Thread 多对多订阅直通、Router batching、Inline/Spill 和链式召回、speculative prepare/discard、并行 Worker 执行、DSH `start/stop` 与同 Thread 运行中介入、IM/GitHub/邮件通道策略、独立 Watchdog、Worker 重启恢复、A2A 边界、论文规模消融/负载实验。
 - **安全结论：** 一次网页提示注入被拒绝，只说明这条应用层路径的行为；不构成“microVM 一定无法逃逸到宿主机”的证明。
+
+## 2026-11-30 追加：项目记忆与主动规则网页点击复验
+
+本次复验通过公开签入页面点击完成。E2E 使用现有测试项目和已暂停规则；观察结束后把周期规则再次暂停，避免后台重复排队。
+
+| 用例 | 页面运行证据 | 判定 |
+|---|---|---|
+| PM-01 显式记忆编辑后跨任务读取 | 项目“E2E Coke Dots memory routing 20261130”由页面创建，随后在项目与记忆页编辑唯一记忆。初次 run `48f331f3-aff3-4381-b214-d04638f84247` 唯一匹配项目并读取 `CSA_DOTS_MEMORY_20261130`；更新后 run `967f3c30-6687-4f37-943e-5e470545d646` 再次出现 `intent.project.matched`、`context.project-memory.loaded`，DSH 只调用 `superagent_project_context` 并返回 `CSA_DOTS_MEMORY_UPDATED_20261130`。最终回复把它标成背景资料，未视作授权。 | 通过：网页创建、编辑、路由、实际 DSH 记忆检索和更新传播。没有覆盖删除后的检索或另一租户登录隔离。 |
+| PM-02 项目歧义不猜测 | run `25293944-5881-45c9-be25-17569693d5b1` 的网页调试时间线显示 `intent.project.ambiguous`，最终任务保持未归类；Worker 未调用项目记忆工具。 | 通过拒猜路径。模型最终答复未掌握候选项目列表；歧义结果以 Router 事件为准，不夸大模型自身识别能力。 |
+| Observe → occurrence，不唤起 Worker | 在“主动规则”页恢复 `SA-E2E-01-Observe-Filter-20261129` 后，16:15 记录“已记录（观察模式）”，没有新增 Ticket 或 Agent 任务；随后再次暂停规则。 | 通过：观察模式只留记录、不调用模型。 |
+| Active → Ticket → Browser → Cube 工作区 | 恢复 `SA-E2E-02-Active-Event-to-Worker-20261129` 后，新的公开 UI 任务 run `fc999931-bca1-4d10-b01d-196df30e0a85` 完成于 16:17:06。页面结果调用 `superagent_ticket_context` 核对规则，Browser User 直接读取北交所原文并报告标题“关于调整融资保证金比例等相关安排的通知”、北证公告〔2026〕46号、2026-11-22 发布、2026-11-30 实施、融资保证金比例不低于 80%；随后仅用当前 Ticket 的 `computer_terminal` 创建 `article-active-e2e-20261129.txt`，读回核对成功，文件 255 bytes，SHA-256 `fc3492b79c7b1675f2a50eec1053d0022b25dda5bf393e84a9c1e1d892cb9044`。规则页面已显示暂停。 | 通过该 Active Worker 任务链。调度页同时把最新一次 16:16 occurrence 标为“跳过（上一条仍在运行）”，而已完成 run trace 明确有 `ticket.queued` 与 `ticket.created`；公开 UI 对 occurrence 与 task 的关联记录不完全一致，暂不把它当作幂等/重复事件验收证据。 |
+
+测试只访问公开网页、只在当前租户 Cube 工作区写一个测试文件，没有搜索、登录、提交表单或更改外部数据。它验证了定时主动规则和 Ticket/Worker 的一条可运行路径；不代表 GitHub Webhook、群消息来源、Thread 订阅直通、长程记忆召回、投机执行、Watchdog、DSH start/stop 或多 Worker 并发已经通过。
