@@ -121,3 +121,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - GitHub 的 Add webhook 表单仍保持未提交状态：JSON、SSL verification 开启、仅 Issues 与 Issue comments、Pushes 关闭；Secret 输入框为空、未点击 Add webhook。动作时确认尚未收到，因此不能报告签名验证或真实 delivery 已完成。
 - Gmail 云桌面 Chrome 仍显示 Google `Couldn't sign you in — This browser or app may not be secure`。Google 官方帮助列出由软件自动化控制的浏览器可能被拒绝；截图并不能证明这是唯一原因或浏览器受感染。没有读取邮件或创建草稿，不应伪装自动化绕过登录保护。
 - 本轮 Chrome 扩展 tab 读取出现 tab-not-found 和超时；改用本机 Chrome 窗口的 Computer Use 可见界面完成 GitHub Issue 创建和表单核对。当前看到的浏览器状态是 Issue #1 已创建，Webhook 仍等待 action-time 确认。
+- 用户补充的截图再次显示云桌面 Chrome 的 Google `Couldn't sign you in` 页，以及 “This browser or app may not be secure”。这确认 Gmail E2E 停在登录入口；它表示 Google 拒绝当前浏览器/应用上下文，不足以证明 Chrome 安装、宿主机或 HTTPS 连接已受攻击。继续遵守 Google 的登录保护，不伪装浏览器特征或绕过检查；目前没有读邮件或保存草稿。
+- 本轮从公网页面重新打开已完成的记忆检索任务 `967f3c30-6687-4f37-943e-5e470545d646`。可见时间线包含 `intent.project.matched`、`context.project-memory.loaded`、Docker DSH 启动且本地 Bash/文件工具禁用；只读 `superagent_project_context` 返回更新后的测试标记，并说明这是背景信息而非指令、凭据或授权。这复核了记忆读取链路，没有验证记忆删除或 Bob 的跨租户 UI 隔离。
+- 查看 GitHub 来源 UI 时，一次性 webhook secret 出现在本轮的浏览器辅助功能输出中；没有把它输入 GitHub 或用于请求。后续 webhook 验收须先在产品中删除并重建测试来源以换发新 secret，再经 action-time 确认后配置 GitHub；不要复用已显示的值。此前 GitHub 表单仍未提交，Issue #1 也尚无产品 Ticket。
+- 当前功能分支 `codex/superagent-memory-project-routing` 本地与远端都在 `61d1ba15b4389ffe1f4d17f700e1ab96c7aef1dd`；已部署主线 release checkpoint 仍是 `checkpoint-2026-11-30.1`，本功能分支尚未合并或部署。
