@@ -133,6 +133,7 @@ const piPackageDirectory = join(repoRoot, 'scripts/cube/pi-runtime');
 const dshPackageLock = await readFile(join(dshPackageDirectory, 'package-lock.json'), 'utf8');
 const dshManifest = await readFile(join(dshPackageDirectory, 'runtime-manifest.json'), 'utf8');
 const dshRuntimeSource = await readFile(join(dshPackageDirectory, 'run-task.mjs'), 'utf8');
+const dshTaskPromptSource = await readFile(join(dshPackageDirectory, 'task-prompt.mjs'), 'utf8');
 const dshComputerSource = await readFile(join(dshPackageDirectory, 'computer-plugin.mjs'), 'utf8');
 const dshChromeBridgeSource = await readFile(join(dshPackageDirectory, 'chrome-cdp-pipe-bridge.mjs'), 'utf8');
 const dshRuntimeLauncher = await readFile(join(dshPackageDirectory, 'dsh-runtime-launcher.mjs'), 'utf8');
@@ -144,6 +145,7 @@ const dshRuntimeKey = createHash('sha256')
   .update(dshManifest).update('\0')
   .update(dshBundleBuilder).update('\0')
   .update(dshRuntimeSource).update('\0')
+  .update(dshTaskPromptSource).update('\0')
   .update(dshComputerSource).update('\0')
   .update(dshChromeBridgeSource).update('\0')
   .update(dshRuntimeLauncher).update('\0')

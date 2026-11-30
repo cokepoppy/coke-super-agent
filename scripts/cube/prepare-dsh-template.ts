@@ -746,12 +746,13 @@ const runtimeRoot = '/opt/csa-agent-runtime';
 const runtimeState = '/var/lib/csa-agent-runtime';
 beginBuildPhase('preflight', { packageDirectory, runtimeBundleBuilderPath, templateIdConfigured: Boolean(templateId) });
 buildLog('template.preflight.start', 'info', { packageDirectory, runtimeBundleBuilderPath, templateIdConfigured: Boolean(templateId) });
-const [packageJson, packageLock, runtimeManifest, runtimeBundleBuilder, runtimeSource, computerPluginSource, chromePipeBridgeSource, runtimeLauncher, runtimeBootstrap, runtimeBootstrapWrapper, profileInitializeSmoke, piPackageJson, piPackageLock, piRuntimeManifest, piRuntimeBundleBuilder, piRuntimeSource] = await Promise.all([
+const [packageJson, packageLock, runtimeManifest, runtimeBundleBuilder, runtimeSource, taskPromptSource, computerPluginSource, chromePipeBridgeSource, runtimeLauncher, runtimeBootstrap, runtimeBootstrapWrapper, profileInitializeSmoke, piPackageJson, piPackageLock, piRuntimeManifest, piRuntimeBundleBuilder, piRuntimeSource] = await Promise.all([
   readFile(join(packageDirectory, 'package.json'), 'utf8'),
   readFile(join(packageDirectory, 'package-lock.json'), 'utf8'),
   readFile(join(packageDirectory, 'runtime-manifest.json'), 'utf8'),
   readFile(runtimeBundleBuilderPath, 'utf8'),
   readFile(join(packageDirectory, 'run-task.mjs'), 'utf8'),
+  readFile(join(packageDirectory, 'task-prompt.mjs'), 'utf8'),
   readFile(join(packageDirectory, 'computer-plugin.mjs'), 'utf8'),
   readFile(join(packageDirectory, 'chrome-cdp-pipe-bridge.mjs'), 'utf8'),
   readFile(join(packageDirectory, 'dsh-runtime-launcher.mjs'), 'utf8'),
@@ -769,7 +770,7 @@ const [packageJson, packageLock, runtimeManifest, runtimeBundleBuilder, runtimeS
   throw error;
 });
 const lockHash = createHash('sha256').update(packageLock).digest('hex');
-const runtimeKey = createHash('sha256').update(packageLock).update('\0').update(runtimeManifest).update('\0').update(runtimeBundleBuilder).update('\0').update(runtimeSource).update('\0').update(computerPluginSource).update('\0').update(chromePipeBridgeSource).update('\0').update(runtimeLauncher).update('\0').update(runtimeBootstrap).update('\0').update(runtimeBootstrapWrapper).digest('hex');
+const runtimeKey = createHash('sha256').update(packageLock).update('\0').update(runtimeManifest).update('\0').update(runtimeBundleBuilder).update('\0').update(runtimeSource).update('\0').update(taskPromptSource).update('\0').update(computerPluginSource).update('\0').update(chromePipeBridgeSource).update('\0').update(runtimeLauncher).update('\0').update(runtimeBootstrap).update('\0').update(runtimeBootstrapWrapper).digest('hex');
 const piManifest = JSON.parse(piRuntimeManifest) as { package?: string; version?: string; apiProtocol?: string };
 const piRuntimeKey = createPiRuntimeKey({
   packageJson: piPackageJson,

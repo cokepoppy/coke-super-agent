@@ -2,7 +2,7 @@
 
 日期：2026-11-30（Asia/Shanghai）
 实现分支：`codex/superagent-memory-project-routing`
-上一个已推送检查点：`checkpoint-2026-11-30.1`
+当前已部署版本检查点：`checkpoint-2026-11-30.2`（release `0.1.0-dev.20261130.3`，API-only）
 
 ## 结论
 
@@ -177,5 +177,13 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - 2026-11-30 公网页面新任务 `0ac7e399-40b8-4a62-89fa-b9c4571db843` 的 `intent.project.unmatched` trace 显示 `method=deepseek-semantic-fallback`、`reason=invalid-response`。旧代码把输出截断、非文本内容和非对象 JSON 合并成同一个 reason，因此不能仅凭该 trace 断定具体 API 返回形态。
 - 使用本机部署环境配置发起的最小化 DeepSeek Chat Completions 探针没有输出密钥或原始模型文本：`deepseek-flash`、HTTP 200、`finish_reason=stop`，JSON 可解析并返回白名单候选 `dots` / confidence `0.96`。这排除了该时刻 API key、端点和基础 JSON 请求普遍失效，但没有复现线上完整租户项目目录，不能说明最初失败的确切原因。
 - DeepSeek 最新官方 JSON Output 文档说明：非 JSON 内容可能被转换成空格，`finish_reason=stop` 仍会返回空内容；Chat Completions 文档也列出 `length` 等中断原因。分类请求现显式要求只输出 JSON、附结构例子，关闭 thinking 并将 192 token 上限提高至 384；trace reason 细分为 `output-truncated`、`output-filtered`、`empty-output`、`non-text-output` 等，不记录提示词或模型原文。[JSON Output](https://api-docs.deepseek.com/guides/json_mode/) [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
-- 修改后本地构建通过；项目路由和语义路由共 6/6 测试通过，`git diff --check` 通过。更新后的公开 API 部署和新的网页分类验收仍待完成；需要用新 trace 区分旧线上失败形态是否由 thinking/token 截断或空输出引起。
+- 修改后本地构建通过；项目路由和语义路由共 6/6 测试通过，`git diff --check` 通过。API-only release `.3` 已部署；其公开 UI 语义路由结果记在下方回归小节。新 DSH prompt 指引尚未进入 Docker 桌面镜像。
 - Google 登录页面按官方安全策略会拒绝由软件自动化控制的浏览器；Chrome 本身仍是支持浏览器。当前租户云桌面正由 Browser User 自动化控制，所以 Gmail 登录用例要记为 Google 登录策略阻挡。不要伪装自动化或绕过该策略；尚未读取邮件或保存草稿。[Google 支持的浏览器说明](https://support.google.com/accounts/answer/7675428?hl=en)
+
+#### 公开 UI 回归结果与 DSH 停止行为
+
+- `.3` API-only 版本部署后，公开 UI 新建任务 run `5c9fbb15-cb1e-4d42-98be-d0ab61d88b47`。`superagent-router` 序号 3 的事件记录 `method=deepseek-semantic-unmatched`、`reason=no-project-match`、`confidence=0`、`candidateCount=0`。当时 Alpha 目录只有三个测试夹具：Dots、Grok Bot 歧义和 GitHub Issue；请求描述的桌面浏览器偏好与三个夹具的描述都不相符。分类器保留未归类是正确结果，此 run 不能算语义命中验收。
+- 同一 run 的 DSH 随后执行了 40 次工具调用（35 次 `computer_desktop`、5 次 `computer_browser`），82.4 秒后启动第 41 个 step 并触发既有 40-step 硬上限。公开 UI 显示失败。trace 记有一次 Browser `press` 成功、`fill` 失败、最后一次 `navigate` 因不支持的 URL scheme 失败；因此该 run 违反了任务中“不要打开网站、执行命令”的要求。没有通过这条 run 完成项目记忆读取，也没有登录 Gmail；日志不包含可确认目标页面最终状态的证据。
+- 这条结果把两个问题分开：路由拒绝错误候选是合理的；未匹配后 DSH 仍启动并反复调用桌面/浏览器，且没遵守用户明确的工具限制，是实际运行失败。40-step 上限止住了继续循环，但没有给用户一个及时、可读的“无唯一项目可读”答案。
+- 已在当前特性分支给 DSH task prompt 加入运行指引：仅在任务要求或确有必要时调用工具；明确禁止的操作不执行；项目未唯一匹配且任务要求项目记忆时，不枚举或猜项目，直接说明无法唯一确认并请求项目名/关键词。通用工具仍保持可用。Runtime bundle fingerprint 也包含新 prompt module，避免复用旧缓存。
+- 本地验证结果：新 prompt、项目确定性路由和语义路由测试共 9/9 通过；`npm run build` 通过。新 DSH 镜像尚未构建或部署，因此这项 prompt 修复尚无线上证据。用户提醒 Chrome 不安全后，暂停进一步 Chrome/云桌面点击测试；当前 run 的 `press` side effect 也未被 UI 复核，不能宣称页面未变化。
