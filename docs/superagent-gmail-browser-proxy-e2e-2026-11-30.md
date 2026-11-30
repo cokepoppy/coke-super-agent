@@ -4,9 +4,9 @@
 
 ## 当前结论
 
-本轮 Gmail 端到端任务尚未通过：DSH 在公开产品 UI 创建了任务，但 Chrome 访问 Google 时超时，因此没有读取邮件，也没有创建草稿。此前一次任务因原租户 microVM 缺失而在浏览器阶段前失败；这两次都不是 Gmail 功能验收。
+2026-11-30 后续公开 UI 验收已跨过先前的 Cube 130408 阻塞，并确认 Docker 桌面实例更新到带代理的新镜像。云电脑 Chrome 现在能到达 Google 登录页，不再停留在 `ERR_TIMED_OUT`；Gmail 任务已按产品的登录接管流程显示为“等待你”。尚未读取邮件或创建草稿，因为 Gmail 需要用户在云电脑登录/完成验证。此前 run 因 microVM 信息查询返回 Cubelet 不健康而失败，根因和恢复记录见 [`cube-node-mysql-binlog-disk-full-2026-11-30.md`](cube-node-mysql-binlog-disk-full-2026-11-30.md)。
 
-阻塞层已经定位为租户 Docker 桌面 Chrome 的出网代理未配置。Alpha 桌面容器环境中没有 `COKE_DESKTOP_PROXY_SERVER`；可视 Chrome 导航 `www.google.com` 显示 `ERR_TIMED_OUT`。同一容器显式经 `http://host.docker.internal:17891` 请求 Google `generate_204` 返回 HTTP 204（CONNECT 200），证明当前 Mac 的既有桌面代理桥可用。
+最初定位到的网络阻塞层是租户 Docker 桌面 Chrome 未配置出网代理。原 Alpha 桌面容器环境中没有代理；可视 Chrome 导航 `www.google.com` 显示 `ERR_TIMED_OUT`。同一容器显式经 `http://host.docker.internal:17891` 请求 Google `generate_204` 返回 HTTP 204（CONNECT 200），证明 Mac 的既有桌面代理桥可用。修复部署后，新的 Alpha 容器 `csa-super-agent-desktop:20261130.1` 已设置 `COKE_DESKTOP_PROXY_SERVER=http://host.docker.internal:17891`，可视 Chrome 实际到达 Google 登录页。
 
 ## 修复
 
@@ -27,6 +27,6 @@
 
 ## 尚未完成的验收
 
-候选应用 release 尚未部署。部署后需要通过签入的公开 UI 创建新的 Browser User 任务，明确只调用 `computer_browser`：在用户已有登录态下读取 Gmail 最近五封邮件并形成简短摘要，然后只保存不发送的 Coke Super Agent 进展草稿。若出现登录或验证码，必须停止并把浏览器交给用户；不得通过本地终端、Gmail API、连接器或其他路径读取/写入邮件。
+Release `0.1.0-dev.20261130.1` 已部署并经公开 UI 创建新 Browser User 任务；本轮在 Google 登录页暂停并交给用户接管。用户完成登录后继续当前 waiting-for-user run，通过 `computer_browser` 读取 Gmail 最近五封邮件并只保存不发送的 Coke Super Agent 进展草稿。不得通过本地终端、Gmail API、连接器或其他路径读取/写入邮件。
 
 另外，历史上有两个停留在 `waiting_for_user` 的北交所和淘宝任务；本轮保留其状态及共享桌面数据，不恢复或清理它们。
