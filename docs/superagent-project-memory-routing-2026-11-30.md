@@ -106,7 +106,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 4. 在公开产品 UI 核对 branch、diff、测试摘要及 draft PR 链接；仅准备可审查 PR，不自动合并或部署。完成单次验收后把来源切回 Observe。
 5. 另需后续独立用例覆盖相同 delivery 重放、未允许账号/未提及 Agent 的过滤、同 Issue 非允许评论仅继承旧 mandate；不可把当前单次 Issue 流程当成这些断言的证据。
 
-**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；Worker 提示按上游方案在 Cube microVM 中使用专用 Agent GitHub CLI 身份。公开 UI 已创建 Observe 来源并关联唯一测试项目；GitHub 只读查询确认 `cokepoppy/coke-super-agent` 当前无 open Issue；default-branch interval 布尔输入缺陷已通过一次只读代码调用确认。尚未将签名密钥传给 GitHub、建立 webhook delivery、创建测试 Issue、完成 guest device login、分支 push、回归测试或 PR。不能声称这条端到端链路已可用。
+**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；Worker 提示按上游方案在 Cube microVM 中使用专用 Agent GitHub CLI 身份。公开 UI 已创建 Observe 来源并关联唯一测试项目；GitHub 可见网页已创建受控 Issue #1 `E2E: reject boolean proactive interval values`，但创建时尚无 webhook，故尚未触发产品 Ticket。default-branch interval 布尔输入缺陷已通过一次只读代码调用确认。Webhook secret 仍未提交，真实 delivery、Active Admission、guest device login、分支 push、回归测试或 PR 均未完成；不能声称这条端到端链路已可用。
 
 ## 当前边界
 
