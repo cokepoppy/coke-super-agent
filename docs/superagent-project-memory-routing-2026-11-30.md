@@ -66,7 +66,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 4. 编辑记忆并创建第二个任务，确认 Worker 读到新版本；删除记忆后再创建任务，确认工具输出已不含该记忆。
 5. 以 Bob 登录并检查列表为空，不能读取或修改 Alice 的项目与记忆。
 
-**状态：** 路由函数和 DSH 插件定向测试通过；真实数据库/API 与公网页面点击尚未验证。
+**状态：** 随机 schema API 集成已验证项目和全局记忆的创建、更新、删除，任务唯一匹配项目时的路由、Worker 上下文加载及跨租户拒绝；DSH 只读上下文插件定向测试通过。公网页面点击、真实 DSH 回复引用记忆仍未验收。
 
 ### E2E-PM-02：歧义路由不猜项目
 
@@ -74,7 +74,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 2. 提交同时包含两项目名称的聊天任务。
 3. 断言任务保持未归类、调试时间线显示 `intent.project.ambiguous`，Worker 只收到全局记忆而没有任一项目的专属记忆。
 
-**状态：** 纯路由函数有 ambiguous 测试；产品 UI/API 未验收。
+**状态：** 路由单测与随机 schema API 集成均验证歧义时任务不归类且只加载全局记忆；产品 UI 点击仍未验收。
 
 ### E2E-GMAIL-01：读最近邮件并保存未发送草稿
 
@@ -105,4 +105,4 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 
 ## 当前边界
 
-本分支实现了项目路由、用户明确维护的跨任务记忆、签名 GitHub Issue Webhook admission 与只读 Ticket context，不是 DeepSeek prototype 的完整移植，也不是 Dots 完整复刻。Gmail 网页点击、真实 GitHub delivery、GitHub 分支 push/PR、飞书来源、完整 Thread 订阅/恢复、多 Ticket 并发、speculative discard、DSH `start/stop` 和外部 Watchdog 仍未通过产品 UI 验收。下一步先运行 migration 与数据库/API 集成测试，再恢复可用网页登录控制，执行 E2E-PM-01/02、E2E-GITHUB-01 与 E2E-GMAIL-01；E2E-GITHUB-02 需要确认专用测试仓库的写入路径后完成。
+本分支实现了项目路由、用户明确维护的跨任务记忆、签名 GitHub Issue Webhook admission 与只读 Ticket context，不是 DeepSeek prototype 的完整移植，也不是 Dots 完整复刻。迁移和隔离 schema 数据库/API 集成已通过 6/6；当前缺少的是公网页面点击及运行中 Agent 的真实验收。Gmail 网页点击、真实 GitHub delivery、GitHub 分支 push/PR、飞书来源、完整 Thread 订阅/恢复、多 Ticket 并发、speculative discard、DSH `start/stop` 和外部 Watchdog 仍未通过产品 UI 验收。下一步恢复可用网页登录控制，执行 E2E-PM-01/02、E2E-GITHUB-01 与 E2E-GMAIL-01；E2E-GITHUB-02 需要通过同一产品 UI 完成 Issue 到 PR 验收。
