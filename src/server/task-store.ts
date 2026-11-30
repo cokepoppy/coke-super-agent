@@ -6,6 +6,7 @@ import type { ProjectRouteDecision } from './project-routing.ts';
 import { pool } from './db.ts';
 import { config } from './config.ts';
 import { resolveProjectIntent } from './project-memory-store.ts';
+import { missingProjectContextReply, requiresProjectContext } from './project-context-guard.ts';
 
 interface RunRow extends RowDataPacket {
   id: string;
@@ -164,14 +165,35 @@ export async function createQueuedRun(tenantId: string, promptValue: unknown): P
   const prompt = typeof promptValue === 'string' ? promptValue.trim() : '';
   if (!prompt || prompt.length > 10_000) throw new Error('Task must contain between 1 and 10000 characters.');
   const decision = await resolveProjectIntent(tenantId, prompt);
+  const guardReply = !decision.project && requiresProjectContext(prompt) ? missingProjectContextReply() : null;
   const connection = await pool.getConnection();
   let committed = false;
+  let runId = '';
+  let threadId = '';
   try {
     await connection.beginTransaction();
-    const { runId } = await insertQueuedRun(connection, tenantId, prompt, decision);
+    ({ runId, threadId } = await insertQueuedRun(connection, tenantId, prompt, decision));
+    if (guardReply) {
+      await connection.execute('INSERT INTO messages (id, tenant_id, thread_id, run_id, role, body) VALUES (?, ?, ?, ?, \'assistant\', ?)', [randomUUID(), tenantId, threadId, runId, guardReply]);
+      await connection.execute('UPDATE runs SET status = \'done\', updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND tenant_id = ?', [runId, tenantId]);
+      await connection.execute(
+        'INSERT INTO run_events (tenant_id, run_id, sequence_no, event_type, payload) VALUES (?, ?, 4, \'debug\', ?)',
+        [tenantId, runId, JSON.stringify(sanitizeRunTrace({
+          component: 'superagent-router',
+          stage: 'context.project-memory.guard',
+          level: 'warning',
+          message: '请求需要项目专属记忆，但路由未选出唯一项目；控制面已在启动 Agent Runtime 前结束任务。',
+          details: { routeOutcome: decision.outcome, method: decision.method, candidateCount: decision.candidateProjectIds.length, reason: decision.reason || null },
+        }))],
+      );
+      await connection.execute(
+        'INSERT INTO run_events (tenant_id, run_id, sequence_no, event_type, payload) VALUES (?, ?, 5, \'completed\', ?)',
+        [tenantId, runId, JSON.stringify({ message: guardReply })],
+      );
+    }
     await connection.commit();
     committed = true;
-    writeRunLog({ tenantId, runId, sequence: 2, component: 'api', stage: 'task.created', level: 'info', message: '任务请求已校验并写入 MySQL 队列。' });
+    writeRunLog({ tenantId, runId, sequence: guardReply ? 5 : 2, component: guardReply ? 'superagent-router' : 'api', stage: guardReply ? 'context.project-memory.guard.completed' : 'task.created', level: guardReply ? 'warning' : 'info', message: guardReply ? '未匹配项目记忆的请求已在控制面停止，未调用 Agent Runtime。' : '任务请求已校验并写入 MySQL 队列。', ...(guardReply ? { eventType: 'completed', status: 'done' } : {}) });
     return await loadSummary(tenantId, runId);
   } catch (error) {
     if (!committed) await connection.rollback();

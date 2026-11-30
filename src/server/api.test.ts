@@ -16,6 +16,7 @@ import { encryptSandboxTrafficToken } from './token-crypto.ts';
 import { dispatchDueProactiveRules, getProactiveTicketContext } from './proactive-store.ts';
 import { getAgentWorkspaceContext } from './project-memory-store.ts';
 import { getGitHubIssueTicketContext } from './github-source-store.ts';
+import { hashPassword } from './password.ts';
 
 after(async () => { await pool.end(); });
 
@@ -46,6 +47,11 @@ test('local tenant tasks and persisted events stay isolated across demo accounts
   let tenantId = '';
   let runId = '';
   let threadId = '';
+  let guardedRunId = '';
+  let guardedThreadId = '';
+  let guardedTenantId = '';
+  let guardedUsername = '';
+  let guardedCookie = '';
 
   async function doLogin(username: string, password: string): Promise<string> {
     const response = await fetch(origin + '/api/auth/login', {
@@ -190,15 +196,46 @@ test('local tenant tasks and persisted events stay isolated across demo accounts
     assert.equal((detail.events[1] as { type: string }).type, 'debug');
     assert.equal((detail.events[1] as { payload: { stage: string } }).payload.stage, 'task.created');
     assert.equal((detail.events[2] as { payload: { stage: string } }).payload.stage, 'intent.project.unmatched');
+
+    guardedTenantId = randomUUID();
+    guardedUsername = 'routeguard-' + randomUUID().replaceAll('-', '').slice(0, 16);
+    const guardedPassword = randomBytes(24).toString('base64url');
+    await pool.execute('INSERT INTO tenants (id, slug, display_name) VALUES (?, ?, ?)', [guardedTenantId, 'routeguard-' + randomUUID().slice(0, 8), 'Project Route Guard Test']);
+    await pool.execute(
+      'INSERT INTO users (id, tenant_id, username, display_name, password_hash) VALUES (?, ?, ?, ?, ?)',
+      [randomUUID(), guardedTenantId, guardedUsername, 'Route Guard Test', await hashPassword(guardedPassword)],
+    );
+    guardedCookie = await doLogin(guardedUsername, guardedPassword);
+    const guardedResponse = await fetch(origin + '/api/tasks', {
+      method: 'POST',
+      headers: { cookie: guardedCookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt: '请读取之前保存的项目记忆和偏好。' }),
+    });
+    assert.equal(guardedResponse.status, 201);
+    const guardedTask = (await guardedResponse.json() as { task: { id: string; threadId: string; status: string } }).task;
+    guardedRunId = guardedTask.id;
+    guardedThreadId = guardedTask.threadId;
+    assert.equal(guardedTask.status, 'done');
+    const guardedDetailResponse = await fetch(origin + '/api/tasks/' + encodeURIComponent(guardedRunId), { headers: { cookie: guardedCookie } });
+    assert.equal(guardedDetailResponse.status, 200);
+    const guardedDetail = (await guardedDetailResponse.json() as { task: { events: Array<{ type: string; payload: Record<string, unknown> }> } }).task;
+    assert.equal(guardedDetail.events.at(-2)?.type, 'debug');
+    assert.equal(guardedDetail.events.at(-2)?.payload.stage, 'context.project-memory.guard');
+    assert.equal(guardedDetail.events.at(-1)?.type, 'completed');
+    assert.match(String(guardedDetail.events.at(-1)?.payload.message), /没有启动桌面、浏览器或终端工具/);
   } finally {
     if (runId && tenantId) await pool.execute('DELETE FROM runs WHERE id = ? AND tenant_id = ?', [runId, tenantId]);
     if (threadId && tenantId) await pool.execute('DELETE FROM threads WHERE id = ? AND tenant_id = ?', [threadId, tenantId]);
-    for (const value of [alphaCookie, betaCookie]) {
+    if (guardedRunId && guardedTenantId) await pool.execute('DELETE FROM runs WHERE id = ? AND tenant_id = ?', [guardedRunId, guardedTenantId]);
+    if (guardedThreadId && guardedTenantId) await pool.execute('DELETE FROM threads WHERE id = ? AND tenant_id = ?', [guardedThreadId, guardedTenantId]);
+    for (const value of [alphaCookie, betaCookie, guardedCookie]) {
       if (value) {
         const response = await fetch(origin + '/api/auth/logout', { method: 'POST', headers: { cookie: value, origin, 'content-type': 'application/json' }, body: '{}' });
         assert.equal(response.status, 200);
       }
     }
+    if (guardedUsername) await pool.execute('DELETE FROM users WHERE username = ?', [guardedUsername]);
+    if (guardedTenantId) await pool.execute('DELETE FROM tenants WHERE id = ?', [guardedTenantId]);
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }

@@ -600,8 +600,8 @@ export function createHttpServer() {
         requireSameOrigin(req);
         const body = await readJson(req);
         const task = await createQueuedRun(session.tenant.id, body.prompt);
-        writeHttpLog('task.queued', 'info', { requestId, tenantId, runId: task.id, threadId: task.threadId });
-        scheduleAgentRun(session.tenant.id);
+        writeHttpLog(task.status === 'queued' ? 'task.queued' : 'task.completed_without_runtime', 'info', { requestId, tenantId, runId: task.id, threadId: task.threadId, status: task.status });
+        if (task.status === 'queued') scheduleAgentRun(session.tenant.id);
         json(res, 201, { task });
         return;
       }
