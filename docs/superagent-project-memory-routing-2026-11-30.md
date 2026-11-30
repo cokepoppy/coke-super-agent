@@ -96,7 +96,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 4. 用同一 `X-GitHub-Delivery` 重放 payload，确认返回 duplicate 且不产生第二个 Ticket。向已建立的 Issue Thread 追加一条非允许账号评论，确认它只作为 `context`，继承原 mandate 并排队在同一 Thread。
 5. 发送坏签名、别的仓库和 PR Webhook，确认分别被拒绝、忽略或标为不支持，不创建任务。
 
-**状态：** Webhook 验签/归一化/Admission 定向测试和随机 schema 上的 API 多租户集成均通过。公开 UI 的 GitHub 来源页已点击检查，当前尚无已配置来源；真实 GitHub delivery、Observe/Active Admission 和重复 delivery 的浏览器端闭环尚未执行。
+**状态：** Webhook 验签/归一化/Admission 定向测试和随机 schema 上的 API 多租户集成均通过。公开 UI 已创建 `cokepoppy/coke-super-agent` 来源，关联测试项目并保持 Observe；产品生成了签名 Webhook 配置。GitHub 仓库 Settings 要求账号本人完成 sudo-mode 二次验证；用户已被要求在当前 Chrome 页面自行完成。签名密钥尚未传给 GitHub（等待用户对“将密钥填入该仓库 Webhooks 设置”这一具体操作的确认），真实 delivery、Observe/Active Admission 和重复 delivery 的闭环仍待验证。
 
 ### E2E-GITHUB-02：Issue → 项目 → 分支 → 测试 → PR
 
@@ -105,8 +105,8 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 3. 在公开产品 UI 查看 branch、diff、测试摘要和 PR 链接；仅准备可审查 PR，不自动合并。
 4. 重放同一事件确认不会重复创建 Ticket/PR；向原 Issue 追加跟进，确认由正确 Ticket 处理；超出授权范围时停止并展示明确问题。
 
-**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；Worker 提示按上游方案在 Cube microVM 中使用专用 Agent GitHub CLI 身份。公开 UI 当前没有配置 GitHub 来源；GitHub 只读查询确认 `cokepoppy/coke-super-agent` 当前无 open Issue。真实仓库 Webhook、登录 handoff、分支 push、测试和 PR 的公开 UI E2E 尚未执行，不能声称这条端到端链路已可用。
+**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；Worker 提示按上游方案在 Cube microVM 中使用专用 Agent GitHub CLI 身份。公开 UI 已创建 Observe 来源并关联唯一测试项目；GitHub 只读查询确认 `cokepoppy/coke-super-agent` 当前无 open Issue。尚未将签名密钥传给 GitHub、建立 webhook delivery、创建测试 Issue、完成 guest device login、分支 push、测试或 PR。不能声称这条端到端链路已可用。
 
 ## 当前边界
 
-本分支实现了项目路由、用户明确维护的跨任务记忆、签名 GitHub Issue Webhook admission 与只读 Ticket context，不是 DeepSeek prototype 的完整移植，也不是 Dots 完整复刻。迁移和隔离 schema 数据库/API 集成已通过 6/6；项目记忆创建/编辑/唯一与歧义路由、Observe 只记录和 Active Trigger → Ticket → Browser → Cube 已通过公网页面点击。剩余重点是 Gmail 登录后的读取和草稿、真实 GitHub Source/Webhook/Issue → branch → tests → PR。飞书来源、完整 Thread 订阅/恢复、多 Ticket 并发、speculative discard、DSH `start/stop` 和外部 Watchdog 仍未通过产品 UI 验收。
+本分支实现了项目路由、用户明确维护的跨任务记忆、签名 GitHub Issue Webhook admission 与只读 Ticket context，不是 DeepSeek prototype 的完整移植，也不是 Dots 完整复刻。迁移和隔离 schema 数据库/API 集成已通过 6/6；项目记忆创建/编辑/唯一与歧义路由、Observe 只记录和 Active Trigger → Ticket → Browser → Cube 已通过公网页面点击。剩余重点是 Gmail 登录后的读取和草稿、真实 GitHub delivery 与 Issue → branch → tests → PR。飞书来源、完整 Thread 订阅/恢复、多 Ticket 并发、speculative discard、DSH `start/stop` 和外部 Watchdog 仍未通过产品 UI 验收。
