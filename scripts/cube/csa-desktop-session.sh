@@ -736,6 +736,12 @@ chrome_flags=(
   --password-store=basic
   --user-data-dir="$profile_dir" --start-maximized
 )
+if [[ -n "${COKE_DESKTOP_PROXY_SERVER:-}" ]]; then
+  chrome_flags+=("--proxy-server=$COKE_DESKTOP_PROXY_SERVER")
+  log_event info "chrome.proxy.configured=1 scheme=${COKE_DESKTOP_PROXY_SERVER%%://*}"
+else
+  log_event info "chrome.proxy.configured=0 reason=not-configured"
+fi
 if [[ "$chrome_debug_transport" == legacy-http ]]; then
   chrome_flags+=(--remote-debugging-address=127.0.0.1 --remote-debugging-port=9222)
 fi

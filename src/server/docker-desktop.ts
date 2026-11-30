@@ -200,6 +200,9 @@ async function createTenantDockerDesktopContainer(tenantId: string, name: string
     '--env', `COKE_DESKTOP_RESOLUTION=${config.agent.desktopResolution}`,
     '--env', 'COKE_DESKTOP_CHROME_BIN=/opt/google/chrome/chrome',
     '--env', 'COKE_DESKTOP_CHROME_NO_SANDBOX=1',
+    ...(config.docker.desktopProxyServer
+      ? ['--env', `COKE_DESKTOP_PROXY_SERVER=${config.docker.desktopProxyServer}`]
+      : []),
     config.docker.desktopImage,
   ], 120_000);
   return { hostname: '127.0.0.1', port: await hostPort(name) };

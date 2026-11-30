@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { resolveDockerDesktopProxy } from './docker-desktop-proxy.ts';
 
 const deepseekBaseUrl = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/anthropic').trim().replace(/\/+$/, '');
 const piDeepseekBaseUrl = (process.env.CSA_PI_DEEPSEEK_BASE_URL || deepseekBaseUrl.replace(/\/anthropic$/i, '') || 'https://api.deepseek.com').trim().replace(/\/+$/, '');
@@ -42,6 +43,7 @@ export const config = {
     desktopCpus: process.env.CSA_DOCKER_DESKTOP_CPUS || '2',
     desktopMemory: process.env.CSA_DOCKER_DESKTOP_MEMORY || '3g',
     desktopShmSize: process.env.CSA_DOCKER_DESKTOP_SHM_SIZE || '1g',
+    desktopProxyServer: resolveDockerDesktopProxy(process.env.CSA_DOCKER_DESKTOP_PROXY_SERVER),
   },
   agent: {
     runtime: (process.env.CSA_AGENT_RUNTIME || 'dsh').trim().toLowerCase(),
