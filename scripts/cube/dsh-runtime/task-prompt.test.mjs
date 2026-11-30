@@ -11,6 +11,9 @@ test('preserves the user request and explicitly respects prohibited tools', () =
   assert.ok(prompt.startsWith('只读取保存的项目背景，不要打开网站或执行命令。'));
   assert.match(prompt, /明确禁止某项工具、网页访问、命令或数据变更，本次任务不得执行/);
   assert.match(prompt, /常规 Browser Use、Computer Use 和终端操作可直接完成/);
+  assert.match(prompt, /若 Google 显示/);
+  assert.match(prompt, /立即停止登录尝试和重试/);
+  assert.match(prompt, /不要要求用户在该 Chrome 会话输入密码或验证码/);
 });
 
 test('prevents guessing project memory when routing produced no unique project', () => {

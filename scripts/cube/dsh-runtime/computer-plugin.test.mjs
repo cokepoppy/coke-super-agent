@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { settleAndInspectBrowserPage, waitForBrowserActionSettle } from './computer-plugin.mjs';
+import { detectGoogleAutomatedBrowserRefusal, settleAndInspectBrowserPage, waitForBrowserActionSettle } from './computer-plugin.mjs';
 
 function fakeClock() {
   let value = 0;
@@ -9,6 +9,32 @@ function fakeClock() {
     sleep: async durationMs => { value += durationMs; },
   };
 }
+
+test('detects Google refusal of the automation-controlled browser sign-in', () => {
+  assert.equal(detectGoogleAutomatedBrowserRefusal({
+    url: 'https://accounts.google.com/v3/signin/rejected',
+    title: 'Couldn\'t sign you in',
+    text: 'This browser or app may not be secure.',
+  }), true);
+  assert.equal(detectGoogleAutomatedBrowserRefusal({
+    url: 'https://accounts.google.com/v3/signin/rejected',
+    title: '无法登录',
+    text: '浏览器或应用可能不安全。',
+  }), true);
+});
+
+test('does not mistake a normal Google login or unrelated content for the browser refusal', () => {
+  assert.equal(detectGoogleAutomatedBrowserRefusal({
+    url: 'https://accounts.google.com/signin/v2/identifier',
+    title: 'Sign in',
+    text: 'Email or phone',
+  }), false);
+  assert.equal(detectGoogleAutomatedBrowserRefusal({
+    url: 'https://example.com/',
+    title: 'Couldn\'t sign you in',
+    text: 'This browser or app may not be secure.',
+  }), false);
+});
 
 test('waits for a same-tab route change and stable document before returning', async () => {
   const clock = fakeClock();

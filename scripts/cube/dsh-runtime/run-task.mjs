@@ -760,7 +760,7 @@ try {
   });
   if (handoff) {
     stage = 'user.handoff';
-    await logTrace('computer-use', 'user.handoff', 'warning', '真实登录或验证码需要用户接管云电脑。');
+    await logTrace('computer-use', 'user.handoff', 'warning', '浏览器登录、验证码或受支持的登录环境需要用户接管；Agent 已暂停自动操作。');
     await saveState({ status: 'waiting_for_user', stage, message: String(handoff.reason || '请接管云电脑完成登录或验证码后，再告诉 Agent 继续。'), finalResponse, sessionId: resultObject.sessionId || task.threadId });
   } else if (!finalResponse) {
     const finishReason = typeof resultObject.finishReason === 'string' ? resultObject.finishReason : 'unknown';
