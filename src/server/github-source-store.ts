@@ -349,7 +349,7 @@ export async function recordGitHubWebhook(
 
 export async function getGitHubIssueTicketContext(tenantId: string, runId: string): Promise<GitHubIssueTicketContext | null> {
   const [rows] = await pool.execute<RowDataPacket[]>(
-    `SELECT d.thread_ticket_id, d.source_id, d.repository, d.issue_number, d.issue_url, d.issue_title,
+    `SELECT d.thread_ticket_id, d.source_id, t.repository, d.issue_number, d.issue_url, d.issue_title,
             d.actor, d.event_type, d.action, d.message_text, d.admission, d.mandate_snapshot,
             t.issue_body, t.initial_actor, t.agent_login
        FROM github_deliveries d JOIN github_issue_threads t

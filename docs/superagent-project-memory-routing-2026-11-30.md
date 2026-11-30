@@ -51,8 +51,9 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - GitHub 来源可生成一次性 Webhook Secret（AES-GCM 加密保存），面板提供设置 URL；Webhook 入口按原始 body 校验 HMAC-SHA256，并按 GitHub delivery ID 去重。
 - 默认 Observe；Active 新 Issue 只有来源允许名单中的用户明确写 `@<agent-login>` 才创建 Ticket。已建立的同 Issue Thread 后续评论作为上下文串行排队，不更改原始授权快照。
 - GitHub Ticket 经只读 `superagent_github_issue_context` 工具传入 Docker DSH；仓库命令仍只在 Cube microVM 运行。Issue Worker 提示使用 Cube 内 `gh` CLI 和 `GH_CONFIG_DIR=/workspace/.config/gh`，登录缺失时走云电脑 device-login handoff；核对账号与配置 Agent 登录名、仓库写权限后才推送该 Issue 分支并尝试创建 PR，不会合并或部署。GitHub CLI 的实际安装、登录、push 与 PR 创建尚未通过产品 UI 验收，GitHub 登录态也不由 DSH Docker 或控制面读取。
-- 已通过（本轮更新后）：`npm run build`；`npm run test:dsh-runtime`（19/19）；`node --test src/server/github-source-policy.test.ts src/server/project-routing.test.ts`（6/6）；shell/Node 语法检查和 `git diff --check`。
-- 未运行：MySQL API 集成测试。当前工作区没有 `.env`，进程环境中也没有 API 测试所需的 Alice/Bob 测试密码；没有读取、打印或寻找其他凭证。
+- 已通过：`npm run build`；`npm run test:dsh-runtime`（19/19）；`node --test src/server/github-source-policy.test.ts src/server/project-routing.test.ts`（6/6）；API 集成测试（6/6）；shell/Node 语法检查和 `git diff --check`。
+- API 集成使用专用测试 MySQL `127.0.0.1:13317` 的随机 schema 与临时用户，Alice/Bob 测试密码和 token 加密 key 均为本次随机值；未连接共享应用库 `13306`，未启动 Agent Runtime scanner。测试结束后 schema 与用户均已确认删除。
+- 首次 API 集成暴露 `getGitHubIssueTicketContext` 查询 `github_deliveries.repository`（该表无此列）的错误；已改从关联 `github_issue_threads.repository` 读取，重跑后全 6 项通过。
 - 未部署：浏览器控制面本轮两次超时。没有通过公开页面验证新 UI，没有登录 Gmail、读取邮件或创建草稿。HTTP/构建结果不能代替网页点击验收。
 
 ## 网页点击验收用例
@@ -91,7 +92,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 4. 用同一 `X-GitHub-Delivery` 重放 payload，确认返回 duplicate 且不产生第二个 Ticket。向已建立的 Issue Thread 追加一条非允许账号评论，确认它只作为 `context`，继承原 mandate 并排队在同一 Thread。
 5. 发送坏签名、别的仓库和 PR Webhook，确认分别被拒绝、忽略或标为不支持，不创建任务。
 
-**状态：** Webhook 验签/归一化/Admission 的定向单元测试通过；真实 GitHub delivery、公网页面点击和数据库多租户验收尚未执行。
+**状态：** Webhook 验签/归一化/Admission 定向测试和随机 schema 上的 API 多租户集成均通过；真实 GitHub delivery 与公网页面点击尚未执行。
 
 ### E2E-GITHUB-02：Issue → 项目 → 分支 → 测试 → PR
 
