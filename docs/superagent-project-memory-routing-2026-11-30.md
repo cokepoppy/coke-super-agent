@@ -70,7 +70,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 4. 编辑记忆并创建第二个任务，确认 Worker 读到新版本；删除记忆后再创建任务，确认工具输出已不含该记忆。
 5. 以 Bob 登录并检查列表为空，不能读取或修改 Alice 的项目与记忆。
 
-**状态：** 公网页面点击通过创建项目和记忆、唯一词路由、编辑已保存记忆、运行中记忆更新传播。首个 run `48f331f3-aff3-4381-b214-d04638f84247` 可见 `intent.project.matched` 与 `context.project-memory.loaded`，DSH 通过只读 `superagent_project_context` 返回 marker `CSA_DOTS_MEMORY_20261130`。更新后 run `967f3c30-6687-4f37-943e-5e470545d646` 再次唯一命中同一项目，只调用该只读工具，并返回更新后的 `CSA_DOTS_MEMORY_UPDATED_20261130`；最终回复明确该内容是背景而非指令、凭据或授权。记忆删除后的公开 UI 检索和 Bob 跨租户登录仍未执行；隔离 schema API 集成及工具定向测试通过。
+**状态：** 公网页面点击通过创建项目和记忆、唯一词路由、编辑已保存记忆、运行中记忆更新传播、删除记忆及删除后检索。首个 run `48f331f3-aff3-4381-b214-d04638f84247` 可见 `intent.project.matched` 与 `context.project-memory.loaded`，DSH 通过只读 `superagent_project_context` 返回 marker `CSA_DOTS_MEMORY_20261130`。更新后 run `967f3c30-6687-4f37-943e-5e470545d646` 再次唯一命中同一项目，只调用该只读工具，并返回更新后的 `CSA_DOTS_MEMORY_UPDATED_20261130`；最终回复明确该内容是背景而非指令、凭据或授权。随后在 UI 删除专门标记为可丢弃的 E2E 记忆，再以 run `f74b7095-5a47-4b70-b4d1-06fe76cc72c6` 检索：时间线仍唯一命中该项目，只调用只读上下文工具，项目记忆为空且已删除 marker 未返回。Bob 跨租户登录仍未执行；隔离 schema API 集成及工具定向测试通过。
 
 ### E2E-PM-02：歧义路由不猜项目
 
@@ -125,3 +125,5 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - 本轮从公网页面重新打开已完成的记忆检索任务 `967f3c30-6687-4f37-943e-5e470545d646`。可见时间线包含 `intent.project.matched`、`context.project-memory.loaded`、Docker DSH 启动且本地 Bash/文件工具禁用；只读 `superagent_project_context` 返回更新后的测试标记，并说明这是背景信息而非指令、凭据或授权。这复核了记忆读取链路，没有验证记忆删除或 Bob 的跨租户 UI 隔离。
 - 查看 GitHub 来源 UI 时，一次性 webhook secret 出现在本轮的浏览器辅助功能输出中；没有把它输入 GitHub 或用于请求。后续 webhook 验收须先在产品中删除并重建测试来源以换发新 secret，再经 action-time 确认后配置 GitHub；不要复用已显示的值。此前 GitHub 表单仍未提交，Issue #1 也尚无产品 Ticket。
 - 本功能工作仍在分支 `codex/superagent-memory-project-routing`；已部署主线 release checkpoint 仍是 `checkpoint-2026-11-30.1`。该功能分支尚未合并或部署。
+- 最新一次公开 UI 回归直接在 Alice 的“项目与记忆”页删除了测试记忆 `E2E memory marker updated 20261130`，随后运行 `f74b7095-5a47-4b70-b4d1-06fe76cc72c6`。可见时间线包含 `intent.project.matched`、租户项目上下文加载、Docker DSH 本地 Bash/文件工具禁用，以及唯一的只读 `superagent_project_context` 调用；任务结果显示仍路由到 `E2E Coke Dots memory routing 20261130`，项目记忆为空，`CSA_DOTS_MEMORY_UPDATED_20261130` 已不存在。删除后的 UI 为空状态也明确提示聊天不会自动写入长期记忆。该证据证明 Alice 会话内删除后检索不再返回记忆，不替代 Bob 跨租户登录验收。
+- 用户指出 Google 页面提示 “This browser or app may not be secure”。截图确认错误发生在租户 Docker 云桌面里的 Chrome 登录 Gmail 时；页面拒绝当前浏览器/自动化上下文，没有显示常规登录或验证码流程。它不是 Chrome 或宿主机已被入侵的证据。没有读邮件、创建草稿或尝试伪装/绕过检查；Gmail E2E 仍等待找到 Google 支持的真实用户交互方式。
