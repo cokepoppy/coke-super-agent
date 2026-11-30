@@ -12,7 +12,14 @@ test('proactive rule validation keeps Observe as the default and enforces interv
   assert.deepEqual(normalizeProactiveRuleInput({ name: 'Check site', prompt: 'Read title and report', intervalMinutes: 5 }), {
     name: 'Check site', prompt: 'Read title and report', intervalMinutes: 5, mode: 'observe',
   });
-  assert.throws(() => normalizeProactiveRuleInput({ name: 'x', prompt: 'y', intervalMinutes: 0 }), /触发间隔必须/);
+  assert.equal(normalizeProactiveRuleInput({ name: 'x', prompt: 'y', intervalMinutes: 1 }).intervalMinutes, 1);
+  assert.equal(normalizeProactiveRuleInput({ name: 'x', prompt: 'y', intervalMinutes: 10_080 }).intervalMinutes, 10_080);
+  for (const intervalMinutes of [0, 10_081, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => normalizeProactiveRuleInput({ name: 'x', prompt: 'y', intervalMinutes }), /触发间隔必须/);
+  }
+  for (const intervalMinutes of [true, false, null, '1', {}, []]) {
+    assert.throws(() => normalizeProactiveRuleInput({ name: 'x', prompt: 'y', intervalMinutes }), /触发间隔必须/);
+  }
   assert.throws(() => normalizeProactiveRuleInput({ name: 'x', prompt: 'y', intervalMinutes: 1, mode: 'shell' }), /规则模式必须/);
 });
 

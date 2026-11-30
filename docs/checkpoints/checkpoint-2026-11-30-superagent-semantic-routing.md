@@ -26,3 +26,12 @@
 - Computer Use surfaced no Safari browser session; its Safari app lookup timed out. No further Chrome tab was opened or operated. Gmail API access is not a substitute for the required visible UI E2E.
 - GitHub issue #1, `E2E: reject boolean proactive interval values`, is a ready test fixture with acceptance steps. Its issue-to-branch-to-test-to-draft-PR flow has not been run through the public UI.
 - No feature merge, PR, or additional release tag was created for the unshipped task-prompt change.
+
+## 2026-11-30 follow-up: proactive interval validation and browser warning
+
+- User explicitly warned that the Chrome sign-in path is not safe. No Chrome tab was opened or operated in this continuation. Do not retry Google sign-in or enter credentials in that automated tenant browser session.
+- Read-only GitHub Issue #1 requires `intervalMinutes` to be a JSON number that is a safe integer from 1 through 10080; booleans and other JSON types must be rejected; Observe default and boundaries must remain valid; policy/API tests and build must pass; work in a tenant Cube issue branch; create a draft PR; do not merge or deploy.
+- The current single feature branch now implements strict number-type validation in `src/server/proactive-policy.ts`. Regression coverage rejects `true`, `false`, `null`, strings, objects, arrays, fractions, out-of-range values and unsafe integers, while preserving both boundaries and the Observe default. API integration assertions were added for booleans, null and a numeric string.
+- Verification in this continuation: proactive policy unit tests passed 3/3; `npm run build` passed; `git diff --check` passed. API integration tests were not run because dotenv-loaded `MYSQL_USER`, `MYSQL_PASSWORD`, and the Alpha/Beta test passwords are unset. No shared MySQL database was started or modified.
+- This is not yet the Issue #1 end-to-end workflow: changes are on the already-active feature branch, not an isolated branch created inside the tenant Cube workspace; no draft PR was created. The user’s one-feature-branch-at-a-time rule remains in force. No merge or deploy was made.
+- Gmail latest-five read and progress draft remain incomplete. The Gmail connector was not used as a substitute for the requested visible public-UI test.

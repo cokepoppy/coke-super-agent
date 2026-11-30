@@ -291,6 +291,14 @@ test('proactive rules are tenant isolated and dispatch idempotent Observe and ac
     });
     assert.equal(invalid.status, 400);
 
+    for (const intervalMinutes of [true, false, null, '1']) {
+      const invalidType = await fetch(`${origin}/api/proactive/rules`, {
+        method: 'POST', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'invalid-type', prompt: 'observe', intervalMinutes }),
+      });
+      assert.equal(invalidType.status, 400, `intervalMinutes=${JSON.stringify(intervalMinutes)} must be rejected`);
+    }
+
     const observeResponse = await fetch(`${origin}/api/proactive/rules`, {
       method: 'POST', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'Observe BSE page', prompt: 'Read the public rules page and report changes.', intervalMinutes: 1 }),
