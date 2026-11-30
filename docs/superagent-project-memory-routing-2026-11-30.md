@@ -183,7 +183,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 #### 公开 UI 回归结果与 DSH 停止行为
 
 - `.3` API-only 版本部署后，公开 UI 新建任务 run `5c9fbb15-cb1e-4d42-98be-d0ab61d88b47`。`superagent-router` 序号 3 的事件记录 `method=deepseek-semantic-unmatched`、`reason=no-project-match`、`confidence=0`、`candidateCount=0`。当时 Alpha 目录只有三个测试夹具：Dots、Grok Bot 歧义和 GitHub Issue；请求描述的桌面浏览器偏好与三个夹具的描述都不相符。分类器保留未归类是正确结果，此 run 不能算语义命中验收。
-- 同一 run 的 DSH 随后执行了 40 次工具调用（35 次 `computer_desktop`、5 次 `computer_browser`），82.4 秒后启动第 41 个 step 并触发既有 40-step 硬上限。公开 UI 显示失败。trace 记有一次 Browser `press` 成功、`fill` 失败、最后一次 `navigate` 因不支持的 URL scheme 失败；因此该 run 违反了任务中“不要打开网站、执行命令”的要求。没有通过这条 run 完成项目记忆读取，也没有登录 Gmail；日志不包含可确认目标页面最终状态的证据。
+- 同一 run 的 DSH 随后执行了 40 次工具调用（35 次 `computer_desktop`、5 次 `computer_browser`），82.4 秒后启动第 41 个 step 并触发既有 40-step 硬上限。公开 UI 显示失败。trace 记有 Browser `press CTRL+1` 成功（切到 Chrome 第一个标签页）、`fill` 失败、最后一次 `navigate` 因不支持的 URL scheme 失败；因此该 run 违反了任务中“不要打开网站、执行命令”的要求，并改变了当前选中的浏览器标签页。没有通过这条 run 完成项目记忆读取，也没有登录 Gmail；没有复核最终标签页，因此不声称页面保持原样。
 - 这条结果把两个问题分开：路由拒绝错误候选是合理的；未匹配后 DSH 仍启动并反复调用桌面/浏览器，且没遵守用户明确的工具限制，是实际运行失败。40-step 上限止住了继续循环，但没有给用户一个及时、可读的“无唯一项目可读”答案。
 - 已在当前特性分支给 DSH task prompt 加入运行指引：仅在任务要求或确有必要时调用工具；明确禁止的操作不执行；项目未唯一匹配且任务要求项目记忆时，不枚举或猜项目，直接说明无法唯一确认并请求项目名/关键词。通用工具仍保持可用。Runtime bundle fingerprint 也包含新 prompt module，避免复用旧缓存。
 - 本地验证结果：新 prompt、项目确定性路由和语义路由测试共 9/9 通过；`npm run build` 通过。新 DSH 镜像尚未构建或部署，因此这项 prompt 修复尚无线上证据。用户提醒 Chrome 不安全后，暂停进一步 Chrome/云桌面点击测试；当前 run 的 `press` side effect 也未被 UI 复核，不能宣称页面未变化。
