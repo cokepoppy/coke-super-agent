@@ -86,17 +86,17 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 2. 只有当 Gmail 实际要求登录或验证码时才暂停，等待用户完成登录并告知已登录，再继续。
 3. 在 Gmail UI 检查这 5 封邮件及草稿内容；确认未发送。
 
-**状态：** 已通过公开 UI 创建 Browser User 任务 `5c34ac46-8643-4155-ac34-cfe53b4f8f27`；Cube microVM、Docker DSH/桌面、Chrome CDP/noVNC、Cube PTY 工作区及 DSH 启动均在调试时间线中可见。Chrome 已实际到达 Google 登录页，任务按产品流程显示“等待你”。尚未读邮件或保存草稿；必须等 Alice 在云电脑完成登录/验证后继续同一 run。没有读取或索取凭据，亦未使用 Gmail API/连接器、终端或直接 HTTP。
+**状态：** 已通过公开 UI 创建 Browser User 任务 `5c34ac46-8643-4155-ac34-cfe53b4f8f27`；Cube microVM、Docker DSH/桌面、Chrome CDP/noVNC、Cube PTY 工作区及 DSH 启动均在调试时间线中可见。任务 UI 显示“等待你”。云电脑 Chrome 的 Google 登录页实际显示 “Couldn't sign you in — This browser or app may not be secure”。Google 官方帮助列出“由软件自动化控制的浏览器”是可能被阻止登录的情形；当前截图与此一致，但不能单凭页面判定这是唯一原因，也不代表浏览器已被入侵或证书不安全。[Google：Sign in with a supported browser](https://support.google.com/accounts/answer/7675428?hl=en)。尚未读邮件或保存草稿；此 Chrome 状态下尚无可继续登录的表单。没有读取或索取凭据，亦未使用 Gmail API/连接器、终端或直接 HTTP；不得通过伪装或关闭安全检查绕过 Google 拒绝。
 
 ### E2E-GITHUB-01：签名 Webhook → Observe / Active Admission → Ticket
 
-1. 在 GitHub 来源面板创建 `owner/repository` 来源，先保持 Observe，配置允许账号并复制一次性密钥；在 GitHub Webhook 设置中选择 Issues 事件。
+1. 在 GitHub 来源面板创建 `owner/repository` 来源，先保持 Observe，配置允许账号并复制一次性密钥；在 GitHub Webhook 设置中选择 Issues 与 Issue comments 事件，使用 JSON 并保持 SSL verification 开启。不要订阅 push 等无关事件。
 2. 由非允许账号投递明确 @ Agent 的 Issue，确认来源记录为 `ignored_sender`、没有 Ticket；由允许账号投递但未 @ Agent 的 Issue，确认没有 Ticket。
 3. 在同一面板把来源切到 Active。允许账号新建明确 @ Agent 的 Issue，检查签名通过、delivery 只记一次、任务 UI 出现 Ticket、trace 包含 GitHub context。
 4. 用同一 `X-GitHub-Delivery` 重放 payload，确认返回 duplicate 且不产生第二个 Ticket。向已建立的 Issue Thread 追加一条非允许账号评论，确认它只作为 `context`，继承原 mandate 并排队在同一 Thread。
 5. 发送坏签名、别的仓库和 PR Webhook，确认分别被拒绝、忽略或标为不支持，不创建任务。
 
-**状态：** Webhook 验签/归一化/Admission 定向测试和随机 schema 上的 API 多租户集成均通过。公开 UI 已创建 `cokepoppy/coke-super-agent` 来源，关联测试项目并保持 Observe；产品生成了签名 Webhook 配置。GitHub 仓库 Settings 要求账号本人完成 sudo-mode 二次验证；用户已被要求在当前 Chrome 页面自行完成。签名密钥尚未传给 GitHub（等待用户对“将密钥填入该仓库 Webhooks 设置”这一具体操作的确认），真实 delivery、Observe/Active Admission 和重复 delivery 的闭环仍待验证。
+**状态：** Webhook 验签/归一化/Admission 定向测试和随机 schema 上的 API 多租户集成均通过。公开 UI 已创建 `cokepoppy/coke-super-agent` 来源，关联测试项目并保持 Observe；产品生成了签名 Webhook 配置。GitHub 仓库 owner 的 sudo-mode 页面已通过并打开 Add webhook 表单。可见 UI 表单现已填写产品 Payload URL、`application/json`、SSL verification 开启，并只选中 Issues 与 Issue comments；push 事件已取消。尚未输入签名密钥或提交 Webhook；提交前需确认将一次性密钥存入该仓库 GitHub Settings，并将 Issue/评论 payload 传入产品 Observe 端点。真实 delivery、Observe/Active Admission 和重复 delivery 的闭环仍待验证。
 
 ### E2E-GITHUB-02：Issue → 项目 → 分支 → 测试 → PR
 
