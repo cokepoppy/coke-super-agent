@@ -111,3 +111,13 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 ## 当前边界
 
 本分支实现了项目路由、用户明确维护的跨任务记忆、签名 GitHub Issue Webhook admission 与只读 Ticket context，不是 DeepSeek prototype 的完整移植，也不是 Dots 完整复刻。迁移和隔离 schema 数据库/API 集成已通过 6/6；项目记忆创建/编辑/唯一与歧义路由、Observe 只记录和 Active Trigger → Ticket → Browser → Cube 已通过公网页面点击。剩余重点是 Gmail 登录后的读取和草稿、真实 GitHub delivery 与 Issue → branch → tests → PR。飞书来源、完整 Thread 订阅/恢复、多 Ticket 并发、speculative discard、DSH `start/stop` 和外部 Watchdog 仍未通过产品 UI 验收。
+
+
+## 2026-11-30 后续推进
+
+- 重新核对已部署 release checkpoint：远程 `checkpoint-2026-11-30.1` 存在，并指向 `main` 提交 `539f1ef`（release `.14`）；GitHub API 也确认 `codex/superagent-memory-project-routing` 分支存在。目标仓库是公开的 `cokepoppy/coke-super-agent`，默认分支为 `main`。
+- 通过 GitHub 可见网页创建受控 E2E Issue [#1](https://github.com/cokepoppy/coke-super-agent/issues/1)，标题 `E2E: reject boolean proactive interval values`，明确要求 JSON 布尔值和其他非数字类型不能通过 `Number(...)` 强制转换，并限定只创建 draft PR、不合并或部署。Issue 正文显式提及 `@c-m-ai-copilot`。这一步确认了具体测试工作项，不代表 Agent 已接收或完成。
+- 该 Issue 创建时 GitHub webhook 尚未配置，因此初始 `issues.opened` 不会被产品接收。完成 webhook 配置并将产品来源切到 Active 后，须由允许账号向 Issue #1 发表一条显式 `@c-m-ai-copilot` 评论来产生真实 `issue_comment.created` delivery；当前没有该 Issue 的 Ticket/线程。不要把本地或 API 直接构造的 delivery 当成网页 E2E。
+- GitHub 的 Add webhook 表单仍保持未提交状态：JSON、SSL verification 开启、仅 Issues 与 Issue comments、Pushes 关闭；Secret 输入框为空、未点击 Add webhook。动作时确认尚未收到，因此不能报告签名验证或真实 delivery 已完成。
+- Gmail 云桌面 Chrome 仍显示 Google `Couldn't sign you in — This browser or app may not be secure`。Google 官方帮助列出由软件自动化控制的浏览器可能被拒绝；截图并不能证明这是唯一原因或浏览器受感染。没有读取邮件或创建草稿，不应伪装自动化绕过登录保护。
+- 本轮 Chrome 扩展 tab 读取出现 tab-not-found 和超时；改用本机 Chrome 窗口的 Computer Use 可见界面完成 GitHub Issue 创建和表单核对。当前看到的浏览器状态是 Issue #1 已创建，Webhook 仍等待 action-time 确认。
