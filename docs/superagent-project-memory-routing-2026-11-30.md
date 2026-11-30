@@ -52,12 +52,13 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - 默认 Observe；Active 新 Issue 只有来源允许名单中的用户明确写 `@<agent-login>` 才创建 Ticket。已建立的同 Issue Thread 后续评论作为上下文串行排队，不更改原始授权快照。
 - GitHub Ticket 经只读 `superagent_github_issue_context` 工具传入 Docker DSH；仓库命令仍只在 Cube microVM 运行。Issue Worker 提示使用 Cube 内 `gh` CLI 和 `GH_CONFIG_DIR=/workspace/.config/gh`，登录缺失时走云电脑 device-login handoff；核对账号与配置 Agent 登录名、仓库写权限后才推送该 Issue 分支并尝试创建 PR，不会合并或部署。GitHub CLI 的实际安装、登录、push 与 PR 创建尚未通过产品 UI 验收，GitHub 登录态也不由 DSH Docker 或控制面读取。
 - 登录/验证码接管会写入 run scoped handoff marker；Computer Use 和 Cube `computer_terminal` 在每次新操作前检查该 marker，要求用户接管后不会继续发起远程 Bash 命令。新增定向回归测试确认 terminal bridge 在 handoff pending 时没有被调用。
+- Docker DSH runtime key 现在把 `remote-terminal-plugin.mjs` 纳入散列输入，避免 handoff guard 更新后镜像仍带旧 runtime fingerprint；新增构建输入回归检查。
 - GitHub device login 指令改为 microVM 内后台启动 `gh auth login --web` 并读取 ticket scoped 的临时 log，避免 foreground 命令等待用户输入而无法把 device code 交给 UI；用户回来后校验 `gh auth status` 和账号名并清理临时 log/pid。该流程目前有 prompt contract 测试，真实 GitHub 登录仍待公网页面 E2E。
 - GitHub CLI 官方手册说明：若找不到系统 credential store，会回落到普通文件保存 token；因此不把 guest 凭据视为加密保存，仅使用专用 Agent 账号、仓库级所需写权限和 0700 的 checkout 外 `GH_CONFIG_DIR`。[官方 `gh auth login` 手册](https://cli.github.com/manual/gh_auth_login)
-- 已通过：`npm run build`；`npm run test:dsh-runtime`（20/20，含 handoff pending 时阻止 Cube terminal 的回归测试）；`node --test src/server/github-source-policy.test.ts src/server/project-routing.test.ts`（6/6）；API 集成测试（6/6）；shell/Node 语法检查和 `git diff --check`。
+- 已通过：`npm run build`；`npm run test:dsh-runtime`（21/21，含 handoff pending 时阻止 Cube terminal 与 runtime key 包含 remote terminal plugin 的回归测试）；`node --test src/server/github-source-policy.test.ts src/server/project-routing.test.ts`（6/6）；API 集成测试（6/6）；shell/Node 语法检查和 `git diff --check`。
 - API 集成使用专用测试 MySQL `127.0.0.1:13317` 的随机 schema 与临时用户，Alice/Bob 测试密码和 token 加密 key 均为本次随机值；未连接共享应用库 `13306`，未启动 Agent Runtime scanner。测试结束后 schema 与用户均已确认删除。
 - 首次 API 集成暴露 `getGitHubIssueTicketContext` 查询 `github_deliveries.repository`（该表无此列）的错误；已改从关联 `github_issue_threads.repository` 读取，重跑后全 6 项通过。
-- 未部署：浏览器控制面本轮两次超时。没有通过公开页面验证新 UI，没有登录 Gmail、读取邮件或创建草稿。HTTP/构建结果不能代替网页点击验收。
+- 未部署：三次尝试可见浏览器控制均超时。没有通过公开页面验证新 UI，没有登录 Gmail、读取邮件或创建草稿。HTTP/构建结果不能代替网页点击验收。
 
 ## 网页点击验收用例
 
