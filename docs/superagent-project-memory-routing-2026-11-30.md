@@ -122,7 +122,7 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 4. 在公开产品 UI 核对 branch、diff、测试摘要及 draft PR 链接；仅准备可审查 PR，不自动合并或部署。完成单次验收后把来源切回 Observe。
 5. 另需后续独立用例覆盖相同 delivery 重放、未允许账号/未提及 Agent 的过滤、同 Issue 非允许评论仅继承旧 mandate；不可把当前单次 Issue 流程当成这些断言的证据。
 
-**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；Worker 提示按上游方案在 Cube microVM 中使用专用 Agent GitHub CLI 身份。公开 UI 已创建 Observe 来源并关联唯一测试项目；GitHub 可见网页已创建受控 Issue #1 `E2E: reject boolean proactive interval values`，但创建时尚无 webhook，故尚未触发产品 Ticket。最新只读状态检查显示该 Issue 仍为 open、评论数为 0；这是当前对象状态，不是产品 UI E2E admission 证据。default-branch interval 布尔输入缺陷已通过一次只读代码调用确认。Webhook secret 仍未提交，真实 delivery、Active Admission、guest device login、分支 push、回归测试或 PR 均未完成；不能声称这条端到端链路已可用。
+**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；Worker 提示按上游方案在 Cube microVM 中使用专用 Agent GitHub CLI 身份。公开 UI 已创建 Observe 来源并关联唯一测试项目；GitHub 可见网页已创建受控 Issue #1 `E2E: reject boolean proactive interval values`，但创建时尚无 webhook，故尚未触发产品 Ticket。本轮再次通过只读 GitHub connector 核对，Issue 仍为 open、评论数为 0、正文要求未变；这只是 GitHub 对象状态，不是产品 UI admission 证据。检查分支源码时确认 `src/server/proactive-policy.ts` 仍在 `Number(rawInterval)` 处把非数字输入转为数字，`true` 会变成 1；Issue 所述缺陷仍未修复。Webhook secret 仍未提交，真实 delivery、Active Admission、guest device login、独立 issue 分支、回归测试或 PR 均未完成；不能声称这条端到端链路已可用。
 
 ## 当前边界
 
