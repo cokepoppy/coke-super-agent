@@ -50,6 +50,7 @@ test('GitHub Issue Ticket prompt marks source content untrusted and prohibits me
   assert.match(prompt, /让用户直接在可见页面输入/);
   assert.match(prompt, /直到用户完成登录并要求继续/);
   assert.match(prompt, /GH_CONFIG_DIR=\/workspace\/\.config\/gh gh api user/);
+  assert.match(prompt, /按明文凭据处理/);
   assert.match(prompt, /配置的 Agent 登录名/);
   assert.match(prompt, /只 push 该 Issue 的分支/);
   assert.match(prompt, /不得合并/);
