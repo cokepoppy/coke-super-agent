@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { createRoot } from 'react-dom/client';
 import type { ActivityFeedItem, BrowserState, ComputerState, ComputerView, RunDetail, RunEventView, RunSummary, SessionView, TaskArtifact } from '../shared/types.ts';
 import type { ProactiveMode, ProactiveOccurrenceView, ProactiveRuleView } from '../shared/proactive.ts';
+import type { AgentMemoryView, AgentProjectView } from '../shared/projects.ts';
 import { noVncWebSocketPath } from '../shared/no-vnc-path.ts';
 import { MarkdownContent } from './markdown-content.tsx';
 import './style.css';
 
-type View = 'chat' | 'activity' | 'computer' | 'proactive';
+type View = 'chat' | 'activity' | 'computer' | 'proactive' | 'projects';
 
 function appPath(path: string): string {
   const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
@@ -217,13 +218,14 @@ function App() {
         <button className={view === 'chat' ? 'selected' : ''} onClick={() => setView('chat')}><span>◌</span>任务</button>
         <button className={view === 'activity' ? 'selected' : ''} onClick={() => setView('activity')}><span>◷</span>活动</button>
         <button className={view === 'proactive' ? 'selected' : ''} onClick={() => setView('proactive')}><span>✳</span>主动规则</button>
+        <button className={view === 'projects' ? 'selected' : ''} onClick={() => setView('projects')}><span>⌂</span>项目与记忆</button>
         <button className={view === 'computer' ? 'selected' : ''} onClick={() => setView('computer')}><span>▣</span>云电脑</button>
       </nav>
       <div className="side-section-label recent-heading">最近任务 <span>{tasks.length}</span></div>
       <div className="task-list" aria-label="最近任务">
         {tasks.length === 0 && <p className="sidebar-empty">你的任务会显示在这里</p>}
         {tasks.map(task => <button key={task.id} className={'task-nav-item' + (selectedId === task.id ? ' selected' : '')} onClick={() => { setSelectedId(task.id); setView('chat'); }}>
-          <span className={'task-dot ' + task.status} /><span className="task-nav-copy"><strong>{task.title}</strong><small>{timeLabel(task.updatedAt)}</small></span>
+          <span className={'task-dot ' + task.status} /><span className="task-nav-copy"><strong>{task.title}</strong><small>{task.projectName ? `${task.projectName} · ` : ''}{timeLabel(task.updatedAt)}</small></span>
         </button>)}
       </div>
       <div className="account-card">
@@ -236,13 +238,13 @@ function App() {
     <main className="main-panel">
       <header className="topbar">
         <div className="mobile-brand"><RunGlyph /><span>Coke Super Agent</span></div>
-        <div className="topbar-title">{view === 'chat' ? (selected?.title || '你的个人 Agent') : view === 'activity' ? '活动' : view === 'proactive' ? '主动规则' : '云电脑'}</div>
+        <div className="topbar-title">{view === 'chat' ? (selected?.title || '你的个人 Agent') : view === 'activity' ? '活动' : view === 'proactive' ? '主动规则' : view === 'projects' ? '项目与记忆' : '云电脑'}</div>
         <div className="topbar-right"><span className="tenant-chip"><i />{session.tenant.slug}</span><button className="topbar-avatar" aria-label={session.user.displayName}>{session.user.displayName.slice(0, 1).toUpperCase()}</button></div>
       </header>
 
       {error && <div className="global-error" role="alert"><span>{error}</span><button onClick={() => setError('')} aria-label="关闭">×</button></div>}
 
-      {view === 'computer' ? <ComputerPanel tenant={session.tenant.displayName} /> : view === 'activity' ? <ActivityPanel tenantId={session.tenant.id} tasks={tasks} selected={selected} debugMode={debugMode} onToggleDebug={toggleDebugMode} onOpenTask={id => void openTask(id)} /> : view === 'proactive' ? <ProactivePanel onOpenTask={id => void openTask(id)} /> : <section className="chat-view">
+      {view === 'computer' ? <ComputerPanel tenant={session.tenant.displayName} /> : view === 'activity' ? <ActivityPanel tenantId={session.tenant.id} tasks={tasks} selected={selected} debugMode={debugMode} onToggleDebug={toggleDebugMode} onOpenTask={id => void openTask(id)} /> : view === 'proactive' ? <ProactivePanel onOpenTask={id => void openTask(id)} /> : view === 'projects' ? <ProjectsPanel /> : <section className="chat-view">
         <div className="chat-scroll">
           {!selected ? <div className="welcome-state">
             <div className="welcome-orbit"><RunGlyph /></div>
@@ -252,7 +254,7 @@ function App() {
             <div className="suggestions"><button onClick={() => setDraft('帮我研究一个主题，并整理成简明报告。')}>研究一个主题 <span>↗</span></button><button onClick={() => setDraft('打开云电脑，帮我整理一个工作文件。')}>使用云电脑 <span>↗</span></button><button onClick={() => setDraft('写一个 Python 脚本并运行，生成结果文件。')}>运行代码 <span>↗</span></button></div>
           </div> : <div className="conversation" aria-live="polite">
             <div className="message user-message"><div className="message-avatar">{session.user.displayName.slice(0, 1).toUpperCase()}</div><div className="message-copy"><div className="message-meta"><strong>{session.user.displayName}</strong><time>{timeLabel(selected.createdAt)}</time></div><p>{detail?.prompt || selected.prompt}</p></div></div>
-            <div className="run-status-card"><span className={'run-status-icon ' + selected.status}>{selected.status === 'queued' ? '◷' : selected.status === 'done' ? '✓' : '•'}</span><div className="run-status-copy"><strong>{statusLabel(selected.status)}</strong><p>{selected.status === 'queued' ? '任务已进入队列，租户 Docker DSH Worker 将通过 Cube microVM 执行远程命令。' : selected.status === 'waiting_for_user' ? '请打开云电脑完成登录或验证码，然后在这里发送继续指令。' : selected.status === 'working' ? '租户 Docker DSH Worker 正在通过 Cube microVM 访问隔离工作区。' : selected.status === 'failed' ? '运行失败；打开调试模式查看失败阶段和完整链路。' : '任务活动已保存。'}</p>{debugMode && <code className="run-correlation">Run ID · {selected.id}</code>}</div><DebugToggle enabled={debugMode} onToggle={toggleDebugMode} />
+            <div className="run-status-card"><span className={'run-status-icon ' + selected.status}>{selected.status === 'queued' ? '◷' : selected.status === 'done' ? '✓' : '•'}</span><div className="run-status-copy"><strong>{statusLabel(selected.status)}{selected.projectName && <span className="project-chip">{selected.projectName}</span>}</strong><p>{selected.status === 'queued' ? '任务已进入队列，租户 Docker DSH Worker 将通过 Cube microVM 执行远程命令。' : selected.status === 'waiting_for_user' ? '请打开云电脑完成登录或验证码，然后在这里发送继续指令。' : selected.status === 'working' ? '租户 Docker DSH Worker 正在通过 Cube microVM 访问隔离工作区。' : selected.status === 'failed' ? '运行失败；打开调试模式查看失败阶段和完整链路。' : '任务活动已保存。'}</p>{debugMode && <code className="run-correlation">Run ID · {selected.id}</code>}</div><DebugToggle enabled={debugMode} onToggle={toggleDebugMode} />
             </div>
             {(() => {
               const events = detail?.events || [];
@@ -296,6 +298,116 @@ function App() {
       </section>}
     </main>
   </div>;
+}
+
+function ProjectsPanel() {
+  const [projects, setProjects] = useState<AgentProjectView[]>([]);
+  const [memories, setMemories] = useState<AgentMemoryView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [projectName, setProjectName] = useState('');
+  const [projectDescription, setProjectDescription] = useState('');
+  const [projectKeywords, setProjectKeywords] = useState('');
+  const [repository, setRepository] = useState('');
+  const [editingMemoryId, setEditingMemoryId] = useState('');
+  const [memoryProjectId, setMemoryProjectId] = useState('');
+  const [memoryTitle, setMemoryTitle] = useState('');
+  const [memoryContent, setMemoryContent] = useState('');
+
+  async function refresh() {
+    const result = await api<{ projects: AgentProjectView[]; memories: AgentMemoryView[] }>('/api/projects');
+    setProjects(result.projects);
+    setMemories(result.memories);
+  }
+
+  useEffect(() => {
+    void refresh().catch(reason => setError(reason instanceof Error ? reason.message : '项目记忆读取失败')).finally(() => setLoading(false));
+  }, []);
+
+  function resetProject() { setProjectId(''); setProjectName(''); setProjectDescription(''); setProjectKeywords(''); setRepository(''); }
+  function resetMemory() { setEditingMemoryId(''); setMemoryProjectId(''); setMemoryTitle(''); setMemoryContent(''); }
+
+  function editProject(project: AgentProjectView) {
+    setProjectId(project.id); setProjectName(project.name); setProjectDescription(project.description);
+    setProjectKeywords(project.routingKeywords.join(', ')); setRepository(project.repository || '');
+  }
+
+  async function submitProject(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      const body = { name: projectName, description: projectDescription, routingKeywords: projectKeywords.split(/[,，\n]/).map(value => value.trim()).filter(Boolean), repository: repository.trim() || null };
+      await api(projectId ? `/api/projects/${encodeURIComponent(projectId)}` : '/api/projects', { method: projectId ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+      resetProject(); await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : '项目保存失败'); }
+    finally { setBusy(false); }
+  }
+
+  async function removeProject(project: AgentProjectView) {
+    if (!window.confirm(`删除项目“${project.name}”？关联记忆会一并删除，已有任务会保留为未归类。`)) return;
+    setBusy(true); setError('');
+    try { await api(`/api/projects/${encodeURIComponent(project.id)}`, { method: 'DELETE', body: '{}' }); if (projectId === project.id) resetProject(); await refresh(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : '项目删除失败'); }
+    finally { setBusy(false); }
+  }
+
+  function editMemory(memory: AgentMemoryView) {
+    setEditingMemoryId(memory.id); setMemoryProjectId(memory.projectId || ''); setMemoryTitle(memory.title); setMemoryContent(memory.content);
+  }
+
+  async function submitMemory(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      const body = { projectId: memoryProjectId || null, title: memoryTitle, content: memoryContent };
+      await api(editingMemoryId ? `/api/memories/${encodeURIComponent(editingMemoryId)}` : '/api/memories', { method: editingMemoryId ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+      resetMemory(); await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : '记忆保存失败'); }
+    finally { setBusy(false); }
+  }
+
+  async function removeMemory(memory: AgentMemoryView) {
+    setBusy(true); setError('');
+    try { await api(`/api/memories/${encodeURIComponent(memory.id)}`, { method: 'DELETE', body: '{}' }); if (editingMemoryId === memory.id) resetMemory(); await refresh(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : '记忆删除失败'); }
+    finally { setBusy(false); }
+  }
+
+  const projectNameFor = (id: string | null) => id ? projects.find(project => project.id === id)?.name || '项目已移除' : '全局记忆';
+  return <section className="content-page projects-page">
+    <div className="content-heading"><p className="eyebrow">PROJECT ROUTING · USER CURATED MEMORY</p><h1>项目与记忆</h1><p>设置项目名称和路由关键词。任务只在唯一匹配时自动归类；未命中或多项目匹配时保留为未归类。记忆由你明确保存，可随时编辑或删除。</p></div>
+    {error && <p className="proactive-error" role="alert">{error}</p>}
+    <div className="projects-layout">
+      <section className="projects-card">
+        <header><div><span className="proactive-step">01</span><h2>{projectId ? '编辑项目' : '创建项目'}</h2></div></header>
+        <form className="project-form" onSubmit={event => void submitProject(event)}>
+          <label>项目名称<input value={projectName} onChange={event => setProjectName(event.target.value)} maxLength={120} required /></label>
+          <label>项目说明<textarea value={projectDescription} onChange={event => setProjectDescription(event.target.value)} maxLength={2000} rows={3} /></label>
+          <label>路由关键词<input value={projectKeywords} onChange={event => setProjectKeywords(event.target.value)} placeholder="逗号分隔，例如 Dots, 云电脑" /></label>
+          <label>GitHub 仓库（可选）<input value={repository} onChange={event => setRepository(event.target.value)} placeholder="owner/repository" /></label>
+          <div className="project-actions"><button className="primary-button" disabled={busy || !projectName.trim()}>{busy ? '保存中…' : projectId ? '保存项目' : '创建项目'}</button>{projectId && <button type="button" onClick={resetProject}>取消</button>}</div>
+        </form>
+        <div className="projects-list"><h3>项目列表</h3>{loading ? <p className="muted">正在读取项目…</p> : projects.length === 0 ? <p className="proactive-empty">还没有项目。创建后，任务会按名称或关键词进行确定性路由。</p> : projects.map(project => <article className="project-row" key={project.id}>
+          <div><strong>{project.name}</strong><p>{project.description || '尚未添加说明'}</p><small>{project.routingKeywords.length ? `关键词：${project.routingKeywords.join('、')}` : '无关键词'}{project.repository ? ` · ${project.repository}` : ''}</small></div>
+          <div className="project-row-actions"><button type="button" onClick={() => editProject(project)}>编辑</button><button type="button" onClick={() => void removeProject(project)} disabled={busy}>删除</button></div>
+        </article>)}</div>
+      </section>
+      <section className="projects-card">
+        <header><div><span className="proactive-step">02</span><h2>{editingMemoryId ? '编辑记忆' : '保存记忆'}</h2></div></header>
+        <form className="project-form" onSubmit={event => void submitMemory(event)}>
+          <label>记忆范围<select value={memoryProjectId} onChange={event => setMemoryProjectId(event.target.value)}><option value="">全局记忆</option>{projects.map(project => <option value={project.id} key={project.id}>{project.name}</option>)}</select></label>
+          <label>标题<input value={memoryTitle} onChange={event => setMemoryTitle(event.target.value)} maxLength={160} required /></label>
+          <label>内容<textarea value={memoryContent} onChange={event => setMemoryContent(event.target.value)} maxLength={5000} rows={5} required placeholder="只保存你希望 Agent 在后续任务中参考的偏好、决策或背景。" /></label>
+          <div className="project-actions"><button className="primary-button" disabled={busy || !memoryTitle.trim() || !memoryContent.trim()}>{busy ? '保存中…' : editingMemoryId ? '更新记忆' : '保存记忆'}</button>{editingMemoryId && <button type="button" onClick={resetMemory}>取消</button>}</div>
+        </form>
+        <div className="projects-list"><h3>已保存记忆</h3>{loading ? <p className="muted">正在读取记忆…</p> : memories.length === 0 ? <p className="proactive-empty">没有已保存的记忆。系统不会自动把聊天内容写入长期记忆。</p> : memories.map(memory => <article className="memory-row" key={memory.id}>
+          <div><small>{projectNameFor(memory.projectId)}</small><strong>{memory.title}</strong><p>{memory.content}</p></div>
+          <div className="project-row-actions"><button type="button" onClick={() => editMemory(memory)}>编辑</button><button type="button" onClick={() => void removeMemory(memory)} disabled={busy}>删除</button></div>
+        </article>)}</div>
+      </section>
+    </div>
+    <p className="proactive-footnote">项目和记忆按租户隔离。项目关键词匹配不调用模型：歧义时不会猜测。只把全局记忆和当前归属项目的记忆传给 DSH Docker Worker；Cube microVM 继续只提供远程 Bash/工作区。</p>
+  </section>;
 }
 
 function proactiveOutcomeLabel(outcome: ProactiveOccurrenceView['outcome']): string {

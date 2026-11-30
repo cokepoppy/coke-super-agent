@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { ActivityFeedItem, RunDetail, RunEventView, RunSummary, RunStatus, RunTraceEvent } from '../shared/types.ts';
+import type { AgentProjectView } from '../shared/projects.ts';
 import { pool } from './db.ts';
 import { config } from './config.ts';
+import { resolveProjectIntent } from './project-memory-store.ts';
 
 interface RunRow extends RowDataPacket {
   id: string;
   thread_id: string;
+  project_id: string | null;
+  project_name: string | null;
   title: string;
   prompt: string;
   status: RunStatus;
@@ -36,6 +40,8 @@ function toSummary(row: RunRow): RunSummary {
   return {
     id: row.id,
     threadId: row.thread_id,
+    projectId: row.project_id || null,
+    projectName: row.project_name || null,
     title: row.title,
     prompt: row.prompt,
     status: row.status,
@@ -59,12 +65,12 @@ function toEvent(row: EventRow): RunEventView {
   };
 }
 
-async function insertQueuedRun(connection: PoolConnection, tenantId: string, prompt: string): Promise<{ runId: string; threadId: string }> {
+async function insertQueuedRun(connection: PoolConnection, tenantId: string, prompt: string, project: AgentProjectView | null, routeOutcome: string, candidateCount: number): Promise<{ runId: string; threadId: string }> {
   const threadId = randomUUID();
   const runId = randomUUID();
   const title = prompt.replace(/\s+/g, ' ').trim().slice(0, 160) || '新任务';
   await connection.execute('INSERT INTO threads (id, tenant_id, title) VALUES (?, ?, ?)', [threadId, tenantId, title]);
-  await connection.execute('INSERT INTO runs (id, tenant_id, thread_id, prompt, status) VALUES (?, ?, ?, ?, \'queued\')', [runId, tenantId, threadId, prompt]);
+  await connection.execute('INSERT INTO runs (id, tenant_id, thread_id, project_id, prompt, status) VALUES (?, ?, ?, ?, ?, \'queued\')', [runId, tenantId, threadId, project?.id || null, prompt]);
   await connection.execute('INSERT INTO messages (id, tenant_id, thread_id, run_id, role, body) VALUES (?, ?, ?, ?, \'user\', ?)', [randomUUID(), tenantId, threadId, runId, prompt]);
   await connection.execute(
     'INSERT INTO run_events (tenant_id, run_id, sequence_no, event_type, payload) VALUES (?, ?, 1, \'queued\', ?)',
@@ -74,13 +80,27 @@ async function insertQueuedRun(connection: PoolConnection, tenantId: string, pro
     'INSERT INTO run_events (tenant_id, run_id, sequence_no, event_type, payload) VALUES (?, ?, 2, \'debug\', ?)',
     [tenantId, runId, JSON.stringify(sanitizeRunTrace({ component: 'api', stage: 'task.created', level: 'info', message: '任务请求已校验并写入 MySQL 队列。' }))],
   );
+  const routeMessage = routeOutcome === 'matched'
+    ? `任务意图匹配到项目“${project?.name || ''}”。`
+    : routeOutcome === 'ambiguous' ? '任务同时匹配多个项目，保留为未归类任务。' : '没有匹配到已配置项目，保留为未归类任务。';
+  await connection.execute(
+    'INSERT INTO run_events (tenant_id, run_id, sequence_no, event_type, payload) VALUES (?, ?, 3, \'debug\', ?)',
+    [tenantId, runId, JSON.stringify(sanitizeRunTrace({
+      component: 'superagent-router',
+      stage: `intent.project.${routeOutcome}`,
+      level: routeOutcome === 'ambiguous' ? 'warning' : 'info',
+      message: routeMessage,
+      details: { method: 'configured-name-or-keyword', projectId: project?.id || null, candidateCount },
+    }))],
+  );
   return { runId, threadId };
 }
 
 async function loadSummary(tenantId: string, runId: string): Promise<RunSummary> {
   const [rows] = await pool.execute<RunRow[]>(
-    `SELECT r.id, r.thread_id, t.title, r.prompt, r.status, r.created_at, r.updated_at
+    `SELECT r.id, r.thread_id, r.project_id, p.name AS project_name, t.title, r.prompt, r.status, r.created_at, r.updated_at
        FROM runs r JOIN threads t ON t.id = r.thread_id AND t.tenant_id = r.tenant_id
+       LEFT JOIN agent_projects p ON p.id = r.project_id AND p.tenant_id = r.tenant_id
       WHERE r.id = ? AND r.tenant_id = ? LIMIT 1`,
     [runId, tenantId],
   );
@@ -91,11 +111,12 @@ async function loadSummary(tenantId: string, runId: string): Promise<RunSummary>
 export async function createQueuedRun(tenantId: string, promptValue: unknown): Promise<RunSummary> {
   const prompt = typeof promptValue === 'string' ? promptValue.trim() : '';
   if (!prompt || prompt.length > 10_000) throw new Error('Task must contain between 1 and 10000 characters.');
+  const decision = await resolveProjectIntent(tenantId, prompt);
   const connection = await pool.getConnection();
   let committed = false;
   try {
     await connection.beginTransaction();
-    const { runId } = await insertQueuedRun(connection, tenantId, prompt);
+    const { runId } = await insertQueuedRun(connection, tenantId, prompt, decision.project, decision.outcome, decision.candidateProjectIds.length);
     await connection.commit();
     committed = true;
     writeRunLog({ tenantId, runId, sequence: 2, component: 'api', stage: 'task.created', level: 'info', message: '任务请求已校验并写入 MySQL 队列。' });
@@ -117,9 +138,9 @@ export async function createQueuedReplyRun(tenantId: string, previousRunId: stri
   try {
     await connection.beginTransaction();
     const [previousRows] = await connection.execute<RowDataPacket[]>(
-      'SELECT thread_id, status FROM runs WHERE id = ? AND tenant_id = ? FOR UPDATE', [previousRunId, tenantId],
+      'SELECT thread_id, project_id, status FROM runs WHERE id = ? AND tenant_id = ? FOR UPDATE', [previousRunId, tenantId],
     );
-    const previous = previousRows[0] as { thread_id?: string; status?: RunStatus } | undefined;
+    const previous = previousRows[0] as { thread_id?: string; project_id?: string | null; status?: RunStatus } | undefined;
     if (!previous?.thread_id) throw new Error('Task cannot be continued.');
     if (!['done', 'waiting_for_user', 'failed'].includes(String(previous.status))) throw new Error('Task cannot be continued while it is still running.');
     const [latestRows] = await connection.execute<RowDataPacket[]>(
@@ -131,8 +152,8 @@ export async function createQueuedReplyRun(tenantId: string, previousRunId: stri
 
     runId = randomUUID();
     await connection.execute(
-      'INSERT INTO runs (id, tenant_id, thread_id, prompt, status) VALUES (?, ?, ?, ?, \'queued\')',
-      [runId, tenantId, previous.thread_id, prompt],
+      'INSERT INTO runs (id, tenant_id, thread_id, project_id, prompt, status) VALUES (?, ?, ?, ?, ?, \'queued\')',
+      [runId, tenantId, previous.thread_id, previous.project_id || null, prompt],
     );
     await connection.execute(
       'INSERT INTO messages (id, tenant_id, thread_id, run_id, role, body) VALUES (?, ?, ?, ?, \'user\', ?)',
@@ -328,8 +349,9 @@ function redactSecrets(value: string): string {
 
 export async function listRuns(tenantId: string): Promise<RunSummary[]> {
   const [rows] = await pool.execute<RunRow[]>(
-    `SELECT r.id, r.thread_id, t.title, r.prompt, r.status, r.created_at, r.updated_at
+    `SELECT r.id, r.thread_id, r.project_id, p.name AS project_name, t.title, r.prompt, r.status, r.created_at, r.updated_at
        FROM runs r JOIN threads t ON t.id = r.thread_id AND t.tenant_id = r.tenant_id
+       LEFT JOIN agent_projects p ON p.id = r.project_id AND p.tenant_id = r.tenant_id
       WHERE r.tenant_id = ? ORDER BY r.updated_at DESC LIMIT 100`,
     [tenantId],
   );
@@ -373,8 +395,9 @@ export async function runExists(tenantId: string, runId: string): Promise<boolea
 
 export async function getRunDetail(tenantId: string, runId: string): Promise<RunDetail | null> {
   const [rows] = await pool.execute<RunRow[]>(
-    `SELECT r.id, r.thread_id, t.title, r.prompt, r.status, r.created_at, r.updated_at
+    `SELECT r.id, r.thread_id, r.project_id, p.name AS project_name, t.title, r.prompt, r.status, r.created_at, r.updated_at
        FROM runs r JOIN threads t ON t.id = r.thread_id AND t.tenant_id = r.tenant_id
+       LEFT JOIN agent_projects p ON p.id = r.project_id AND p.tenant_id = r.tenant_id
       WHERE r.id = ? AND r.tenant_id = ? LIMIT 1`,
     [runId, tenantId],
   );

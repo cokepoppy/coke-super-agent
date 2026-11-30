@@ -28,6 +28,8 @@ export interface SessionView {
 export interface RunSummary {
   id: string;
   threadId: string;
+  projectId: string | null;
+  projectName: string | null;
   title: string;
   prompt: string;
   status: RunStatus;

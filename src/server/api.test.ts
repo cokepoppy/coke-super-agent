@@ -14,6 +14,7 @@ import { migrate } from './migrate.ts';
 import { seedLocalTenants } from './seed.ts';
 import { encryptSandboxTrafficToken } from './token-crypto.ts';
 import { dispatchDueProactiveRules, getProactiveTicketContext } from './proactive-store.ts';
+import { getAgentWorkspaceContext } from './project-memory-store.ts';
 
 after(async () => { await pool.end(); });
 
@@ -183,10 +184,11 @@ test('local tenant tasks and persisted events stay isolated across demo accounts
     assert.equal(detailResponse.status, 200);
     const detail = (await detailResponse.json() as { task: { prompt: string; events: unknown[] } }).task;
     assert.equal(detail.prompt, '在 Alpha 租户里保存一条隔离测试任务。');
-    assert.equal(detail.events.length, 2);
+    assert.equal(detail.events.length, 3);
     assert.equal((detail.events[1] as { sequence: number }).sequence, 2);
     assert.equal((detail.events[1] as { type: string }).type, 'debug');
     assert.equal((detail.events[1] as { payload: { stage: string } }).payload.stage, 'task.created');
+    assert.equal((detail.events[2] as { payload: { stage: string } }).payload.stage, 'intent.project.unmatched');
   } finally {
     if (runId && tenantId) await pool.execute('DELETE FROM runs WHERE id = ? AND tenant_id = ?', [runId, tenantId]);
     if (threadId && tenantId) await pool.execute('DELETE FROM threads WHERE id = ? AND tenant_id = ?', [threadId, tenantId]);
@@ -342,6 +344,121 @@ test('proactive rules are tenant isolated and dispatch idempotent Observe and ac
     for (const value of [alphaCookie, betaCookie]) {
       if (value) await fetch(`${origin}/api/auth/logout`, { method: 'POST', headers: { cookie: value, origin, 'content-type': 'application/json' }, body: '{}' });
     }
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test('projects and user-curated memory stay tenant scoped and feed deterministic task routing', async () => {
+  const alphaPassword = process.env.CSA_TEST_PASSWORD_ALPHA || '';
+  const betaPassword = process.env.CSA_TEST_PASSWORD_BETA || '';
+  assert.ok(alphaPassword.length >= 10, 'external local env must provide the Alpha test password');
+  assert.ok(betaPassword.length >= 10, 'external local env must provide the Beta test password');
+  await migrate();
+  await seedLocalTenants();
+
+  const server = createHttpServer();
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  let alphaCookie = '';
+  let betaCookie = '';
+  let tenantId = '';
+  const projectIds: string[] = [];
+  const memoryIds: string[] = [];
+  const runIds: string[] = [];
+  const threadIds: string[] = [];
+
+  async function doLogin(username: string, password: string): Promise<string> {
+    const response = await fetch(`${origin}/api/auth/login`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ username, password }) });
+    assert.equal(response.status, 200);
+    return cookie(response);
+  }
+
+  try {
+    alphaCookie = await doLogin('alice', alphaPassword);
+    betaCookie = await doLogin('bob', betaPassword);
+    assert.equal((await fetch(`${origin}/api/projects`)).status, 401);
+    const session = await fetch(`${origin}/api/auth/session`, { headers: { cookie: alphaCookie } });
+    tenantId = (await session.json() as { session: { tenant: { id: string } } }).session.tenant.id;
+
+    const createdProject = await fetch(`${origin}/api/projects`, {
+      method: 'POST', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Coke Dots', description: 'Personal agent research', routingKeywords: ['dots', '云电脑'], repository: 'cokepoppy/coke-dots' }),
+    });
+    assert.equal(createdProject.status, 201);
+    const project = (await createdProject.json() as { project: { id: string; name: string } }).project;
+    projectIds.push(project.id);
+
+    const createdMemory = await fetch(`${origin}/api/memories`, {
+      method: 'POST', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ projectId: project.id, title: 'Branch policy', content: 'Keep one feature branch open until it is tested and accepted.' }),
+    });
+    assert.equal(createdMemory.status, 201);
+    const projectMemory = (await createdMemory.json() as { memory: { id: string } }).memory;
+    memoryIds.push(projectMemory.id);
+    const globalMemoryResponse = await fetch(`${origin}/api/memories`, {
+      method: 'POST', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ projectId: null, title: 'User preference', content: 'Prefer concise progress reports.' }),
+    });
+    assert.equal(globalMemoryResponse.status, 201);
+    const globalMemory = (await globalMemoryResponse.json() as { memory: { id: string } }).memory;
+    memoryIds.push(globalMemory.id);
+
+    const betaState = await fetch(`${origin}/api/projects`, { headers: { cookie: betaCookie } });
+    assert.deepEqual(await betaState.json(), { projects: [], memories: [] });
+    const crossTenantMemoryEdit = await fetch(`${origin}/api/memories/${projectMemory.id}`, {
+      method: 'PATCH', headers: { cookie: betaCookie, origin, 'content-type': 'application/json' }, body: JSON.stringify({ content: 'leak' }),
+    });
+    assert.equal(crossTenantMemoryEdit.status, 404);
+
+    const taskResponse = await fetch(`${origin}/api/tasks`, {
+      method: 'POST', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' }, body: JSON.stringify({ prompt: '研究 Coke Dots 的云电脑接口' }),
+    });
+    assert.equal(taskResponse.status, 201);
+    const task = (await taskResponse.json() as { task: { id: string; threadId: string; projectId: string | null; projectName: string | null } }).task;
+    runIds.push(task.id); threadIds.push(task.threadId);
+    assert.equal(task.projectId, project.id);
+    assert.equal(task.projectName, 'Coke Dots');
+    const detail = await fetch(`${origin}/api/tasks/${task.id}`, { headers: { cookie: alphaCookie } });
+    const events = (await detail.json() as { task: { events: Array<{ payload: { stage?: string } }> } }).task.events;
+    assert.ok(events.some(event => event.payload.stage === 'intent.project.matched'));
+    const context = await getAgentWorkspaceContext(tenantId, task.id);
+    assert.equal(context?.project?.id, project.id);
+    assert.deepEqual(context?.memories.map(item => item.id), [projectMemory.id, globalMemory.id]);
+
+    const secondProjectResponse = await fetch(`${origin}/api/projects`, {
+      method: 'POST', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Coke Grok Bot', routingKeywords: ['dots'] }),
+    });
+    assert.equal(secondProjectResponse.status, 201);
+    const secondProject = (await secondProjectResponse.json() as { project: { id: string } }).project;
+    projectIds.push(secondProject.id);
+    const ambiguousTaskResponse = await fetch(`${origin}/api/tasks`, {
+      method: 'POST', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' }, body: JSON.stringify({ prompt: '比较 Coke Dots 和 Coke Grok Bot' }),
+    });
+    assert.equal(ambiguousTaskResponse.status, 201);
+    const ambiguousTask = (await ambiguousTaskResponse.json() as { task: { id: string; threadId: string; projectId: string | null } }).task;
+    runIds.push(ambiguousTask.id); threadIds.push(ambiguousTask.threadId);
+    assert.equal(ambiguousTask.projectId, null);
+    const ambiguousContext = await getAgentWorkspaceContext(tenantId, ambiguousTask.id);
+    assert.equal(ambiguousContext?.project, null);
+    assert.deepEqual(ambiguousContext?.memories.map(item => item.id), [globalMemory.id]);
+
+    const updateMemoryResponse = await fetch(`${origin}/api/memories/${projectMemory.id}`, {
+      method: 'PATCH', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' }, body: JSON.stringify({ content: 'Use one feature branch and merge after acceptance.' }),
+    });
+    assert.equal(updateMemoryResponse.status, 200);
+    assert.equal((await getAgentWorkspaceContext(tenantId, task.id))?.memories.find(item => item.id === projectMemory.id)?.content, 'Use one feature branch and merge after acceptance.');
+    const deleteMemoryResponse = await fetch(`${origin}/api/memories/${projectMemory.id}`, { method: 'DELETE', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(deleteMemoryResponse.status, 200);
+    memoryIds.splice(memoryIds.indexOf(projectMemory.id), 1);
+    assert.ok(!(await getAgentWorkspaceContext(tenantId, task.id))?.memories.some(item => item.id === projectMemory.id));
+  } finally {
+    if (runIds.length) await pool.execute(`DELETE FROM runs WHERE tenant_id = ? AND id IN (${runIds.map(() => '?').join(',')})`, [tenantId, ...runIds]);
+    if (threadIds.length) await pool.execute(`DELETE FROM threads WHERE tenant_id = ? AND id IN (${threadIds.map(() => '?').join(',')})`, [tenantId, ...threadIds]);
+    if (memoryIds.length) await pool.execute(`DELETE FROM agent_memories WHERE tenant_id = ? AND id IN (${memoryIds.map(() => '?').join(',')})`, [tenantId, ...memoryIds]);
+    if (projectIds.length) await pool.execute(`DELETE FROM agent_projects WHERE tenant_id = ? AND id IN (${projectIds.map(() => '?').join(',')})`, [tenantId, ...projectIds]);
+    for (const value of [alphaCookie, betaCookie]) if (value) await fetch(`${origin}/api/auth/logout`, { method: 'POST', headers: { cookie: value, origin, 'content-type': 'application/json' }, body: '{}' });
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }

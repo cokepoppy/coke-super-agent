@@ -35,6 +35,7 @@ import { TenantRunLeaseLostError, tryAcquireTenantRunLease, type TenantRunLease 
 import { claimAndStartDockerDsh, DockerDshRecoveryPendingError } from './docker-dsh-launch-intent.ts';
 import { waitForDockerDshStartupEvidence } from './docker-dsh-startup-recovery.ts';
 import { dispatchDueProactiveRules, getProactiveTicketContext } from './proactive-store.ts';
+import { getAgentWorkspaceContext } from './project-memory-store.ts';
 
 interface PendingRun extends RowDataPacket {
   id: string;
@@ -586,12 +587,20 @@ async function executeDshRunInDocker(run: PendingRun, model: { baseUrl: string; 
     isStopped: () => stopped,
     writeInput: async () => {
       const proactive = await getProactiveTicketContext(run.tenant_id, run.id);
+      const workspaceContext = await getAgentWorkspaceContext(run.tenant_id, run.id);
       if (proactive) await trace(run, {
         component: 'superagent-router',
         stage: 'ticket.context.loaded',
         level: 'info',
         message: '已从租户规则加载独立 Ticket 的授权范围，并传给 Docker DSH Worker。',
         details: { ticketId: proactive.ticketId, ruleId: proactive.ruleId, source: proactive.source, workerPlacement: 'tenant-docker-dsh', executionPlacement: 'tenant-cube-microvm' },
+      });
+      if (workspaceContext && (workspaceContext.project || workspaceContext.memories.length)) await trace(run, {
+        component: 'superagent-router',
+        stage: 'context.project-memory.loaded',
+        level: 'info',
+        message: '已加载当前租户明确保存的项目与记忆上下文；未读取其他租户或未关联项目的专属记忆。',
+        details: { projectId: workspaceContext.project?.id || null, memoryCount: workspaceContext.memories.length, workerPlacement: 'tenant-docker-dsh' },
       });
       await writeTenantDockerDshInput(run.tenant_id, run.id, {
         threadId: run.thread_id,
@@ -602,6 +611,7 @@ async function executeDshRunInDocker(run: PendingRun, model: { baseUrl: string; 
         terminalBridgeUrl,
         terminalBridgeToken,
         ...(proactive ? { proactive } : {}),
+        ...(workspaceContext && (workspaceContext.project || workspaceContext.memories.length) ? { workspaceContext } : {}),
       });
       await trace(run, { component: 'docker', stage: 'dsh.input.write.complete', level: 'info', message: '任务输入和一次性启动意图已写入租户 runtime 卷。', durationMs: Date.now() - inputStartedAt, details: { inputBytes: Buffer.byteLength(JSON.stringify({ runId: run.id, threadId: run.thread_id, prompt: run.prompt, baseUrl: model.baseUrl, model: model.model })), stateRoot: '/var/lib/csa-agent-runtime' } });
     },

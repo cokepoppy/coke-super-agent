@@ -78,7 +78,9 @@ cp "$repo_root/images/coke-super-agent-docker-desktop/start-csa-desktop.sh" "$bu
 cp "$repo_root/scripts/cube/dsh-runtime/computer-plugin.mjs" "$build_context/computer-plugin.mjs"
 cp "$repo_root/scripts/cube/dsh-runtime/remote-terminal-plugin.mjs" "$build_context/remote-terminal-plugin.mjs"
 cp "$repo_root/scripts/docker/dsh-runtime/superagent-ticket-plugin.mjs" "$build_context/superagent-ticket-plugin.mjs"
+cp "$repo_root/scripts/docker/dsh-runtime/superagent-project-context-plugin.mjs" "$build_context/superagent-project-context-plugin.mjs"
 test -s "$build_context/superagent-ticket-plugin.mjs"
+test -s "$build_context/superagent-project-context-plugin.mjs"
 log_stage runtime-bundle.extract.start archive="$bundle_path"
 tar -xzf "$bundle_path" -C "$build_context/runtime"
 # The bundle is normalized before archiving, but this build runs with umask

@@ -12,6 +12,7 @@ import { config } from './config.ts';
 import { runGuestPty, type GuestPtyStageEvent } from './runtime-bundle.ts';
 import { createQueuedReplyRun, createQueuedRun, getRunDetail, listEventsAfter, listRecentActivity, listRuns, runExists } from './task-store.ts';
 import { createProactiveRule, deleteProactiveRule, listProactiveRules, patchProactiveRule } from './proactive-store.ts';
+import { deleteAgentMemory, deleteAgentProject, listAgentMemories, listAgentProjects, saveAgentMemory, saveAgentProject } from './project-memory-store.ts';
 import { ComputerNotConfiguredError, ComputerNotReadyError, ComputerOperationError, ComputerRecoveryRequiredError, DesktopNotReadyError, connectTenantSandbox, getTenantBrowserState, getTenantComputer, retryTenantBrowser, startTenantComputer } from './computer.ts';
 import { proxyDesktopHttp, proxyDesktopUpgrade } from './desktop-proxy.ts';
 import { scheduleAgentRun } from './agent-runtime.ts';
@@ -113,6 +114,15 @@ function routeRunId(pathname: string, suffix = ''): string | null {
 
 function routeProactiveRuleId(pathname: string): string | null {
   const match = pathname.match(/^\/api\/proactive\/rules\/([^/]+)$/);
+  if (!match) return null;
+  try {
+    const value = decodeURIComponent(match[1]);
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : null;
+  } catch { return null; }
+}
+
+function routeWorkspaceRecordId(pathname: string, kind: 'projects' | 'memories'): string | null {
+  const match = pathname.match(new RegExp(`^/api/${kind}/([^/]+)$`));
   if (!match) return null;
   try {
     const value = decodeURIComponent(match[1]);
@@ -425,6 +435,71 @@ export function createHttpServer() {
         return;
       }
 
+      if (method === 'GET' && url.pathname === '/api/projects') {
+        json(res, 200, { projects: await listAgentProjects(session.tenant.id), memories: await listAgentMemories(session.tenant.id) });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/projects') {
+        requireSameOrigin(req);
+        const body = await readJson(req);
+        if (Object.keys(body).some(key => !new Set(['name', 'description', 'routingKeywords', 'repository']).has(key))) throw new HttpError(400, '项目包含不支持的字段');
+        const project = await saveAgentProject(session.tenant.id, body);
+        writeHttpLog('project.created', 'info', { requestId, tenantId, projectId: project.id });
+        json(res, 201, { project });
+        return;
+      }
+
+      const projectId = routeWorkspaceRecordId(url.pathname, 'projects');
+      if (projectId && method === 'PATCH') {
+        requireSameOrigin(req);
+        const body = await readJson(req);
+        if (Object.keys(body).some(key => !new Set(['name', 'description', 'routingKeywords', 'repository']).has(key))) throw new HttpError(400, '项目包含不支持的字段');
+        const project = await saveAgentProject(session.tenant.id, body, projectId);
+        writeHttpLog('project.updated', 'info', { requestId, tenantId, projectId });
+        json(res, 200, { project });
+        return;
+      }
+
+      if (projectId && method === 'DELETE') {
+        requireSameOrigin(req);
+        const deleted = await deleteAgentProject(session.tenant.id, projectId);
+        if (!deleted) throw new HttpError(404, '项目不存在');
+        writeHttpLog('project.deleted', 'info', { requestId, tenantId, projectId });
+        json(res, 200, { deleted: true });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/memories') {
+        requireSameOrigin(req);
+        const body = await readJson(req);
+        if (Object.keys(body).some(key => !new Set(['projectId', 'title', 'content']).has(key))) throw new HttpError(400, '记忆包含不支持的字段');
+        const memory = await saveAgentMemory(session.tenant.id, body);
+        writeHttpLog('memory.created', 'info', { requestId, tenantId, memoryId: memory.id, projectId: memory.projectId });
+        json(res, 201, { memory });
+        return;
+      }
+
+      const memoryId = routeWorkspaceRecordId(url.pathname, 'memories');
+      if (memoryId && method === 'PATCH') {
+        requireSameOrigin(req);
+        const body = await readJson(req);
+        if (Object.keys(body).some(key => !new Set(['projectId', 'title', 'content']).has(key))) throw new HttpError(400, '记忆包含不支持的字段');
+        const memory = await saveAgentMemory(session.tenant.id, body, memoryId);
+        writeHttpLog('memory.updated', 'info', { requestId, tenantId, memoryId, projectId: memory.projectId });
+        json(res, 200, { memory });
+        return;
+      }
+
+      if (memoryId && method === 'DELETE') {
+        requireSameOrigin(req);
+        const deleted = await deleteAgentMemory(session.tenant.id, memoryId);
+        if (!deleted) throw new HttpError(404, '记忆不存在');
+        writeHttpLog('memory.deleted', 'info', { requestId, tenantId, memoryId });
+        json(res, 200, { deleted: true });
+        return;
+      }
+
       if (method === 'POST' && url.pathname === '/api/tasks') {
         requireSameOrigin(req);
         const body = await readJson(req);
@@ -554,6 +629,9 @@ export function createHttpServer() {
       else if (initialMessage.startsWith('Task cannot be continued')) failureStatus = 409;
       else if (initialMessage.startsWith('主动规则仍有')) failureStatus = 409;
       else if (/^(规则名称必须|规则任务必须|触发间隔必须|规则模式必须|enabled 必须)/.test(initialMessage)) failureStatus = 400;
+      else if (/^(项目名称必须|项目说明不能|项目关键词|GitHub 仓库|记忆所属项目|记忆标题必须|记忆内容必须)/.test(initialMessage)) failureStatus = 400;
+      else if (/^同一租户下已存在/.test(initialMessage)) failureStatus = 409;
+      else if (/^(项目不存在|记忆不存在)/.test(initialMessage)) failureStatus = 404;
       writeHttpLog('request.failed', failureStatus >= 500 ? 'error' : 'warning', {
         requestId,
         tenantId: tenantId || undefined,
@@ -572,6 +650,9 @@ export function createHttpServer() {
       if (message.startsWith('Task cannot be continued')) { json(res, 409, { error: '该任务仍在运行，或已无法继续。请刷新任务状态后重试。' }); return; }
       if (message.startsWith('主动规则仍有')) { json(res, 409, { error: message }); return; }
       if (/^(规则名称必须|规则任务必须|触发间隔必须|规则模式必须|enabled 必须)/.test(message)) { json(res, 400, { error: message }); return; }
+      if (/^(项目名称必须|项目说明不能|项目关键词|GitHub 仓库|记忆所属项目|记忆标题必须|记忆内容必须)/.test(message)) { json(res, 400, { error: message }); return; }
+      if (/^同一租户下已存在/.test(message)) { json(res, 409, { error: message }); return; }
+      if (/^(项目不存在|记忆不存在)/.test(message)) { json(res, 404, { error: message }); return; }
       json(res, 500, { error: '服务暂时不可用' });
     }
   });
