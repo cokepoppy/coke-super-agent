@@ -5,6 +5,7 @@ import type { ProactiveMode, ProactiveOccurrenceView, ProactiveRuleView } from '
 import type { AgentMemoryView, AgentProjectView } from '../shared/projects.ts';
 import type { GitHubDeliveryView, GitHubSourceMode, GitHubSourceView } from '../shared/github.ts';
 import { noVncWebSocketPath } from '../shared/no-vnc-path.ts';
+import { getRunStatusPresentation } from '../shared/run-status-presentation.ts';
 import { MarkdownContent } from './markdown-content.tsx';
 import './style.css';
 
@@ -159,6 +160,8 @@ function App() {
   }, [session?.tenant.id, selectedId]);
 
   const selected = useMemo(() => tasks.find(task => task.id === selectedId) || null, [tasks, selectedId]);
+  const selectedDetail = selected && detail?.id === selected.id ? detail : null;
+  const runStatusPresentation = selected ? getRunStatusPresentation(selected.status, selectedDetail) : null;
 
   useEffect(() => {
     if (!session || !selectedId) { setArtifacts([]); setArtifactsError(''); setArtifactsLoading(false); return; }
@@ -256,7 +259,7 @@ function App() {
             <div className="suggestions"><button onClick={() => setDraft('帮我研究一个主题，并整理成简明报告。')}>研究一个主题 <span>↗</span></button><button onClick={() => setDraft('打开云电脑，帮我整理一个工作文件。')}>使用云电脑 <span>↗</span></button><button onClick={() => setDraft('写一个 Python 脚本并运行，生成结果文件。')}>运行代码 <span>↗</span></button></div>
           </div> : <div className="conversation" aria-live="polite">
             <div className="message user-message"><div className="message-avatar">{session.user.displayName.slice(0, 1).toUpperCase()}</div><div className="message-copy"><div className="message-meta"><strong>{session.user.displayName}</strong><time>{timeLabel(selected.createdAt)}</time></div><p>{detail?.prompt || selected.prompt}</p></div></div>
-            <div className="run-status-card"><span className={'run-status-icon ' + selected.status}>{selected.status === 'queued' ? '◷' : selected.status === 'done' ? '✓' : '•'}</span><div className="run-status-copy"><strong>{statusLabel(selected.status)}{selected.projectName && <span className="project-chip">{selected.projectName}</span>}</strong><p>{selected.status === 'queued' ? '任务已进入队列，租户 Docker DSH Worker 将通过 Cube microVM 执行远程命令。' : selected.status === 'waiting_for_user' ? '请打开云电脑完成登录或验证码，然后在这里发送继续指令。' : selected.status === 'working' ? '租户 Docker DSH Worker 正在通过 Cube microVM 访问隔离工作区。' : selected.status === 'failed' ? '运行失败；打开调试模式查看失败阶段和完整链路。' : '任务活动已保存。'}</p>{debugMode && <code className="run-correlation">Run ID · {selected.id}</code>}</div><DebugToggle enabled={debugMode} onToggle={toggleDebugMode} />
+            <div className={'run-status-card ' + (runStatusPresentation?.tone || 'info')} role={runStatusPresentation?.tone === 'danger' ? 'alert' : 'status'}><span className={'run-status-icon ' + selected.status}>{selected.status === 'queued' ? '◷' : selected.status === 'done' ? '✓' : '•'}</span><div className="run-status-copy"><strong>{statusLabel(selected.status)}{selected.projectName && <span className="project-chip">{selected.projectName}</span>}</strong><p>{runStatusPresentation?.message || '任务状态正在加载。'}</p>{debugMode && <code className="run-correlation">Run ID · {selected.id}</code>}</div><DebugToggle enabled={debugMode} onToggle={toggleDebugMode} />
             </div>
             {(() => {
               const events = detail?.events || [];

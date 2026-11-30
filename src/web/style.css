@@ -101,6 +101,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .run-correlation { display: block; margin-top: 7px; color: #807b87; font: 9px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 .run-status-card:has(.failed) { border-color: #f0c4c0; background: #fff7f5; }
 .run-status-card:has(.failed) strong { color: #a43d37; }
+.run-status-card.warning { border-color: #e6d4a8; background: #fffaf0; }
+.run-status-card.warning strong { color: #906c22; }
+.run-status-card.danger { border-color: #efb8b2; border-left: 4px solid #cf534c; background: #fff4f2; }
+.run-status-card.danger strong { color: #a43d37; }
+.run-status-card.danger p { color: #803c36; }
 .run-failure { display: flex; gap: 10px; margin: 0 0 16px 38px; padding: 12px 14px; border: 1px solid #efb8b2; border-left: 4px solid #cf534c; border-radius: 9px; background: #fff4f2; color: #813a35; }
 .run-failure>span { width: 19px; height: 19px; display: grid; place-items: center; flex: none; border-radius: 50%; background: #cf534c; color: #fff; font-size: 12px; font-weight: 750; }
 .run-failure>div { min-width: 0; }

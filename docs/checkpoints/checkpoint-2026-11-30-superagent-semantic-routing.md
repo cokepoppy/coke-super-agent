@@ -36,3 +36,9 @@
 - This is not yet the Issue #1 end-to-end workflow: changes are on the already-active feature branch, not an isolated branch created inside the tenant Cube workspace. The user's one-feature-branch-at-a-time rule remains in force. No merge or deploy was made.
 - Gmail latest-five read and progress draft remain incomplete. The Gmail connector was not used as a substitute for the requested visible public-UI test.
 - The strict interval validation code commit was pushed to `origin/codex/superagent-memory-project-routing`; subsequent checkpoint documentation updates are pushed on the same branch. Draft PR [#2](https://github.com/cokepoppy/coke-super-agent/pull/2) targets `main`, is open/draft, and has no reported checks. GitHub Issue #1 remains open. GitHub connector PR creation returned 403; the authorized local `gh` session created the draft PR. No merge, deployment, or additional release tag was made.
+
+## 2026-11-30 follow-up: visible Google refusal handoff
+
+- Code review found the task status card still told every `waiting_for_user` run to open the cloud computer and finish sign-in. That guidance was unsafe for the observed Google automation refusal.
+- The status card now reads the selected run's `waiting_for_user` event. Google automation refusal renders a prominent danger alert that says the Agent stopped browser, desktop and terminal actions, forbids entering passwords or codes in that Chrome session, and points to a trusted user-operated browser or authorized connector. A generic waiting state no longer instructs the user to sign in before its reason has loaded. Ordinary login handoffs retain their specific reason.
+- Added four pure presentation tests: Google refusal, normal sign-in handoff, missing event and unchanged working status. All 4/4 passed; `npm run build` and `git diff --check` passed. This UI change is not deployed or visually confirmed; Chrome remains unused.
