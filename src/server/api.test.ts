@@ -1,6 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -15,6 +15,7 @@ import { seedLocalTenants } from './seed.ts';
 import { encryptSandboxTrafficToken } from './token-crypto.ts';
 import { dispatchDueProactiveRules, getProactiveTicketContext } from './proactive-store.ts';
 import { getAgentWorkspaceContext } from './project-memory-store.ts';
+import { getGitHubIssueTicketContext } from './github-source-store.ts';
 
 after(async () => { await pool.end(); });
 
@@ -458,6 +459,125 @@ test('projects and user-curated memory stay tenant scoped and feed deterministic
     if (threadIds.length) await pool.execute(`DELETE FROM threads WHERE tenant_id = ? AND id IN (${threadIds.map(() => '?').join(',')})`, [tenantId, ...threadIds]);
     if (memoryIds.length) await pool.execute(`DELETE FROM agent_memories WHERE tenant_id = ? AND id IN (${memoryIds.map(() => '?').join(',')})`, [tenantId, ...memoryIds]);
     if (projectIds.length) await pool.execute(`DELETE FROM agent_projects WHERE tenant_id = ? AND id IN (${projectIds.map(() => '?').join(',')})`, [tenantId, ...projectIds]);
+    for (const value of [alphaCookie, betaCookie]) if (value) await fetch(`${origin}/api/auth/logout`, { method: 'POST', headers: { cookie: value, origin, 'content-type': 'application/json' }, body: '{}' });
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test('signed GitHub Issue webhooks enforce admission, deduplicate delivery, and resume one tenant Thread', async () => {
+  const alphaPassword = process.env.CSA_TEST_PASSWORD_ALPHA || '';
+  const betaPassword = process.env.CSA_TEST_PASSWORD_BETA || '';
+  assert.ok(alphaPassword.length >= 10, 'external local env must provide the Alpha test password');
+  assert.ok(betaPassword.length >= 10, 'external local env must provide the Beta test password');
+  await migrate();
+  await seedLocalTenants();
+
+  const server = createHttpServer();
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  let alphaCookie = '';
+  let betaCookie = '';
+  let tenantId = '';
+  let sourceId = '';
+  let webhookPath = '';
+  let webhookSecret = '';
+  const runIds: string[] = [];
+  const threadIds: string[] = [];
+
+  async function doLogin(username: string, password: string): Promise<string> {
+    const response = await fetch(`${origin}/api/auth/login`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ username, password }) });
+    assert.equal(response.status, 200);
+    return cookie(response);
+  }
+
+  async function sendWebhook(eventType: string, deliveryId: string, payload: unknown, valid = true): Promise<Response> {
+    const raw = Buffer.from(JSON.stringify(payload));
+    const signature = `sha256=${createHmac('sha256', webhookSecret).update(raw).digest('hex')}`;
+    return fetch(`${origin}${webhookPath}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json', 'x-github-event': eventType, 'x-github-delivery': deliveryId,
+        'x-hub-signature-256': valid ? signature : 'sha256=' + '0'.repeat(64),
+      },
+      body: raw,
+    });
+  }
+
+  const issuePayload = (number: number, actor: string, body: string) => ({
+    action: 'opened',
+    repository: { full_name: 'cokepoppy/coke-super-agent' },
+    sender: { login: actor },
+    issue: { number, title: `Webhook integration issue ${number}`, body, html_url: `https://github.com/cokepoppy/coke-super-agent/issues/${number}` },
+  });
+
+  try {
+    alphaCookie = await doLogin('alice', alphaPassword);
+    betaCookie = await doLogin('bob', betaPassword);
+    const session = await fetch(`${origin}/api/auth/session`, { headers: { cookie: alphaCookie } });
+    tenantId = (await session.json() as { session: { tenant: { id: string } } }).session.tenant.id;
+    const sourceResponse = await fetch(`${origin}/api/github-sources`, {
+      method: 'POST', headers: { cookie: alphaCookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ repository: 'cokepoppy/coke-super-agent', agentLogin: 'csa-test-bot', allowedLogins: ['alice'], mode: 'active' }),
+    });
+    assert.equal(sourceResponse.status, 201);
+    const created = await sourceResponse.json() as { source: { id: string }; webhookSecret: string; webhookPath: string };
+    sourceId = created.source.id; webhookSecret = created.webhookSecret; webhookPath = created.webhookPath;
+    assert.equal(webhookSecret.length, 64);
+    const betaSources = await fetch(`${origin}/api/github-sources`, { headers: { cookie: betaCookie } });
+    assert.deepEqual(await betaSources.json(), { sources: [], deliveries: [] });
+
+    const invalidSignature = await sendWebhook('issues', randomUUID(), issuePayload(98001, 'alice', 'Please fix @csa-test-bot.'), false);
+    assert.equal(invalidSignature.status, 401);
+
+    const unallowed = await sendWebhook('issues', randomUUID(), issuePayload(98002, 'mallory', 'Please fix @csa-test-bot.'));
+    assert.equal(unallowed.status, 202);
+    assert.equal((await unallowed.json() as { outcome: string }).outcome, 'ignored_sender');
+
+    const unaddressed = await sendWebhook('issues', randomUUID(), issuePayload(98003, 'alice', 'Please fix the issue.'));
+    assert.equal((await unaddressed.json() as { outcome: string }).outcome, 'ignored_unaddressed');
+
+    const deliveryId = randomUUID();
+    const explicit = await sendWebhook('issues', deliveryId, issuePayload(98004, 'alice', 'Please fix this issue. @csa-test-bot'));
+    assert.equal(explicit.status, 202);
+    const explicitResult = await explicit.json() as { outcome: string; runId: string };
+    assert.equal(explicitResult.outcome, 'queued');
+    assert.ok(explicitResult.runId);
+    runIds.push(explicitResult.runId);
+
+    const repeated = await sendWebhook('issues', deliveryId, issuePayload(98004, 'alice', 'Please fix this issue. @csa-test-bot'));
+    const repeatedResult = await repeated.json() as { duplicate: boolean; runId: string | null };
+    assert.equal(repeatedResult.duplicate, true);
+    assert.equal(repeatedResult.runId, null);
+
+    const explicitTaskResponse = await fetch(`${origin}/api/tasks/${explicitResult.runId}`, { headers: { cookie: alphaCookie } });
+    assert.equal(explicitTaskResponse.status, 200);
+    const explicitTask = (await explicitTaskResponse.json() as { task: { threadId: string } }).task;
+    threadIds.push(explicitTask.threadId);
+    const betaTask = await fetch(`${origin}/api/tasks/${explicitResult.runId}`, { headers: { cookie: betaCookie } });
+    assert.equal(betaTask.status, 404);
+
+    const followupPayload = {
+      action: 'created', repository: { full_name: 'cokepoppy/coke-super-agent' },
+      sender: { login: 'github-actions[bot]' },
+      issue: { number: 98004, title: 'Webhook integration issue 98004', body: 'Please fix this issue. @csa-test-bot', html_url: 'https://github.com/cokepoppy/coke-super-agent/issues/98004' },
+      comment: { id: 1234, body: 'CI failed after the change. Please inspect this output.' },
+    };
+    const followup = await sendWebhook('issue_comment', randomUUID(), followupPayload);
+    const followupResult = await followup.json() as { outcome: string; runId: string };
+    assert.equal(followupResult.outcome, 'queued');
+    runIds.push(followupResult.runId);
+    const followupContext = await getGitHubIssueTicketContext(tenantId, followupResult.runId);
+    assert.equal(followupContext?.admission, 'context');
+    assert.equal(followupContext?.actor, 'github-actions[bot]');
+    assert.match(followupContext?.mandate || '', /不得合并/);
+    const followupTaskResponse = await fetch(`${origin}/api/tasks/${followupResult.runId}`, { headers: { cookie: alphaCookie } });
+    const followupTask = (await followupTaskResponse.json() as { task: { threadId: string } }).task;
+    assert.equal(followupTask.threadId, explicitTask.threadId);
+  } finally {
+    if (runIds.length) await pool.execute(`DELETE FROM runs WHERE tenant_id = ? AND id IN (${runIds.map(() => '?').join(',')})`, [tenantId, ...runIds]);
+    if (threadIds.length) await pool.execute(`DELETE FROM threads WHERE tenant_id = ? AND id IN (${threadIds.map(() => '?').join(',')})`, [tenantId, ...threadIds]);
+    if (sourceId) await pool.execute('DELETE FROM github_sources WHERE tenant_id = ? AND id = ?', [tenantId, sourceId]);
     for (const value of [alphaCookie, betaCookie]) if (value) await fetch(`${origin}/api/auth/logout`, { method: 'POST', headers: { cookie: value, origin, 'content-type': 'application/json' }, body: '{}' });
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

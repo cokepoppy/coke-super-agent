@@ -16,13 +16,13 @@ DeepSeek 的 `dsh-superagent` 提供了可参考的主动 Agent 原型，不是�
 
 | 能力 | DeepSeek prototype | Coke Super Agent 当前实现 | 状态与限制 |
 |---|---|---|---|
-| Trigger 与 Router | GitHub/飞书 Source 规范化为 Trigger；按 Thread 合并评估 | 现有主动规则提供周期 Trigger；Web Chat 新任务进行项目路由 | 定时 Trigger 已有；GitHub/飞书/Webhook 事件入口尚无 |
-| Eval / 意图识别 | 两阶段 gate + assessment；`observe` 先记录建议，`auto` 需要明确规则 | 按项目名称和用户配置关键词做确定性路由 | 唯一匹配才自动归类；多项目命中记为 ambiguous 且不归类；不是模型语义评估 |
-| Ticket / 授权 | Ticket 保存不可变 Mandate；外部输入不能更改授权 | 定时 Active Ticket 已有规则授权快照；普通任务加入项目路由 trace | 主动规则执行仍沿用现有 Ticket 流程；本分支不自动批准外部写入 |
-| Executor | 每个 Ticket 独立 DSH Session、工作目录、Git worktree；可以执行 GitHub/飞书工作 | 每个任务独立 DSH Session；Docker DSH 禁用本地 bash/文件工具，经 `computer_terminal` 使用租户 Cube workspace | 未接 GitHub Issue Source、agent 账号或 PR 回复通道；项目的 `owner/repository` 当前只是元数据 |
+| Trigger 与 Router | GitHub/飞书 Source 规范化为 Trigger；按 Thread 合并评估 | 已有周期规则与 GitHub Issue Webhook；Web Chat 新任务进行项目路由 | Webhook 目前只接 GitHub `issues` 与 `issue_comment`；没有飞书来源或 PR/CI 跟踪 |
+| Eval / 意图识别 | 两阶段 gate + assessment；`observe` 先记录建议，`auto` 需要明确规则 | 项目用名称/关键词确定性路由；新 GitHub Issue 必须来自允许列表且正文明确 @ Agent | Issue 事件采用确定性 admission；唯一项目匹配才自动归类；没有模型 Eval 层 |
+| Ticket / 授权 | Ticket 保存不可变 Mandate；外部输入不能更改授权 | 周期规则与 GitHub Issue Ticket 都保存授权快照；同 Issue 后续消息作为 context 并串行排队 | Webhook 处理器不会把 Issue/评论当作新授权；没有完整的停机、恢复和订阅生命周期 |
+| Executor | 每个 Ticket 独立 DSH Session、工作目录、Git worktree；可以执行 GitHub/飞书工作 | DSH Docker Worker 读取只读 Issue context，通过现有 `computer_terminal` 在租户 Cube workspace 工作 | 已接 Webhook，不等于 GitHub push/PR 已验收；产品没有 GitHub API 写入凭证或 PR 生命周期同步 |
 | 项目归档 | Prototype 范围只有一个受配置 GitHub 仓库 | 新增租户项目表，保存名称、说明、关键词和可选仓库 | 新建任务路由到唯一匹配项目，后续同 Thread 回复继承项目 |
 | 持久记忆 | Prototype 文档描述 Session/Ticket 输入和工作目录；没有 Dots 式用户记忆管理产品 | 新增租户全局或项目级记忆，可创建、编辑、删除；Worker 只收到全局记忆及当前项目记忆 | 按 Dots 研究记录，记忆由用户明确保存，不从聊天自动提取；每次最多 20 条、最多 8,000 字符 |
-| 控制与观察 | Panel 聚焦等人处理的 Ticket；Observe/Auto、stop 和恢复语义较完整 | 现有任务、活动、调试和周期规则 UI；新增路由阶段 trace 与项目标签 | 没有 prototype 的 GitHub/飞书 Panel、订阅图、Thread 多对多直通、独立 Watchdog 或跨来源信道 |
+| 控制与观察 | Panel 聚焦等人处理的 Ticket；Observe/Auto、stop 和恢复语义较完整 | 新增 GitHub 来源设置页，展示 Observe/Active、allowlist 和最近 delivery；活动可打开对应任务 | 还没有 Trigger/Eval/Assignment/订阅专用面板、外部 Watchdog 或飞书跨来源信道 |
 
 ## Coke Dots 机制复用
 
@@ -42,7 +42,10 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 - 新任务从当前 tenant 的项目名/关键词确定性路由；任务详情显示项目标签，调试时间线记录 matched、ambiguous 或 unmatched。
 - DSH Docker 运行时仅在存在关联项目或记忆时加载只读 `superagent_project_context` 插件；工具输出有字数上限，不记录记忆正文到调试日志。
 - 项目与记忆继续由租户 ID 查询和修改；跨租户资源表现为不存在。
-- 已通过：`npm run build`；`npm run test:dsh-runtime`（16/16）；`node --test src/server/project-routing.test.ts`（2/2）；`git diff --check`。
+- GitHub 来源可生成一次性 Webhook Secret（AES-GCM 加密保存），面板提供设置 URL；Webhook 入口按原始 body 校验 HMAC-SHA256，并按 GitHub delivery ID 去重。
+- 默认 Observe；Active 新 Issue 只有来源允许名单中的用户明确写 `@<agent-login>` 才创建 Ticket。已建立的同 Issue Thread 后续评论作为上下文串行排队，不更改原始授权快照。
+- GitHub Ticket 经只读 `superagent_github_issue_context` 工具传入 Docker DSH；本功能没有 GitHub token / API 写入代理，PR 需要租户云电脑现有 GitHub 登录能力，仍待真实验收。
+- 已通过（本轮更新后）：`npm run build`；`npm run test:dsh-runtime`（19/19）；`node --test src/server/github-source-policy.test.ts src/server/project-routing.test.ts`（6/6）；shell/Node 语法检查和 `git diff --check`。
 - 未运行：MySQL API 集成测试。当前工作区没有 `.env`，进程环境中也没有 API 测试所需的 Alice/Bob 测试密码；没有读取、打印或寻找其他凭证。
 - 未部署：浏览器控制面本轮两次超时。没有通过公开页面验证新 UI，没有登录 Gmail、读取邮件或创建草稿。HTTP/构建结果不能代替网页点击验收。
 
@@ -74,15 +77,25 @@ Coke Dots 的主动研究材料把持续工作拆为任务控制面、持久调�
 
 **状态：** 未执行。CUA 浏览器控制两次超时；本轮没有使用 Gmail API 或其他方式替代点击验收。
 
-### E2E-GITHUB-01：Issue → 项目 → 分支 → 测试 → PR
+### E2E-GITHUB-01：签名 Webhook → Observe / Active Admission → Ticket
+
+1. 在 GitHub 来源面板创建 `owner/repository` 来源，先保持 Observe，配置允许账号并复制一次性密钥；在 GitHub Webhook 设置中选择 Issues 事件。
+2. 由非允许账号投递明确 @ Agent 的 Issue，确认来源记录为 `ignored_sender`、没有 Ticket；由允许账号投递但未 @ Agent 的 Issue，确认没有 Ticket。
+3. 在同一面板把来源切到 Active。允许账号新建明确 @ Agent 的 Issue，检查签名通过、delivery 只记一次、任务 UI 出现 Ticket、trace 包含 GitHub context。
+4. 用同一 `X-GitHub-Delivery` 重放 payload，确认返回 duplicate 且不产生第二个 Ticket。向已建立的 Issue Thread 追加一条非允许账号评论，确认它只作为 `context`，继承原 mandate 并排队在同一 Thread。
+5. 发送坏签名、别的仓库和 PR Webhook，确认分别被拒绝、忽略或标为不支持，不创建任务。
+
+**状态：** Webhook 验签/归一化/Admission 的定向单元测试通过；真实 GitHub delivery、公网页面点击和数据库多租户验收尚未执行。
+
+### E2E-GITHUB-02：Issue → 项目 → 分支 → 测试 → PR
 
 1. 使用专用测试仓库中的明确 Issue；验证来源、发起者、项目归属、去重键和授权规则。
 2. Ticket 在独立工作目录建立单一分支；读取原 Issue 后修改代码并运行项目测试。
 3. 在公开产品 UI 查看 branch、diff、测试摘要和 PR 链接；仅准备可审查 PR，不自动合并。
 4. 重放同一事件确认不会重复创建 Ticket/PR；向原 Issue 追加跟进，确认由正确 Ticket 处理；超出授权范围时停止并展示明确问题。
 
-**状态：** 未实现。当前产品还没有 GitHub Source、Webhook/通知消费、Issue 身份策略、持久 Thread/Ticket 订阅或 agent GitHub 写入账号。登记 repository 字段不等于已经连上 GitHub，也不证明能够 checkout、push 或发 PR。需要先完成这些代码和授权边界，再做网页端到端测试。
+**状态：** 部分实现。签名 GitHub Issue Source、明确 admission、dedup、同 Issue Thread 和 Ticket context 已在本分支完成；尚未配置真实仓库 Webhook，也没有 GitHub 写入代理/凭证、分支 push、测试和 PR 的公开 UI E2E。不能声称这条端到端链路已可用。
 
 ## 当前边界
 
-本分支已实现的是“项目名/关键词路由 + 用户明确维护的跨任务记忆上下文”，不是 DeepSeek prototype 的完整移植，也不是 Dots 完整复刻。Gmail、GitHub、飞书等事件来源、Eval 模型、Thread 订阅/恢复、多 Ticket 并发、GitHub worktree/PR、speculative discard、DSH `start/stop` 和外部 Watchdog 均未通过产品 UI 验收。下一步须恢复可用的网页登录控制，再运行 E2E-PM-01/02 和 E2E-GMAIL-01；GitHub 用例应待连接器与专用测试仓库可用后再执行。
+本分支实现了项目路由、用户明确维护的跨任务记忆、签名 GitHub Issue Webhook admission 与只读 Ticket context，不是 DeepSeek prototype 的完整移植，也不是 Dots 完整复刻。Gmail 网页点击、真实 GitHub delivery、GitHub 分支 push/PR、飞书来源、完整 Thread 订阅/恢复、多 Ticket 并发、speculative discard、DSH `start/stop` 和外部 Watchdog 仍未通过产品 UI 验收。下一步先运行 migration 与数据库/API 集成测试，再恢复可用网页登录控制，执行 E2E-PM-01/02、E2E-GITHUB-01 与 E2E-GMAIL-01；E2E-GITHUB-02 需要确认专用测试仓库的写入路径后完成。

@@ -79,8 +79,10 @@ cp "$repo_root/scripts/cube/dsh-runtime/computer-plugin.mjs" "$build_context/com
 cp "$repo_root/scripts/cube/dsh-runtime/remote-terminal-plugin.mjs" "$build_context/remote-terminal-plugin.mjs"
 cp "$repo_root/scripts/docker/dsh-runtime/superagent-ticket-plugin.mjs" "$build_context/superagent-ticket-plugin.mjs"
 cp "$repo_root/scripts/docker/dsh-runtime/superagent-project-context-plugin.mjs" "$build_context/superagent-project-context-plugin.mjs"
+cp "$repo_root/scripts/docker/dsh-runtime/superagent-github-issue-plugin.mjs" "$build_context/superagent-github-issue-plugin.mjs"
 test -s "$build_context/superagent-ticket-plugin.mjs"
 test -s "$build_context/superagent-project-context-plugin.mjs"
+test -s "$build_context/superagent-github-issue-plugin.mjs"
 log_stage runtime-bundle.extract.start archive="$bundle_path"
 tar -xzf "$bundle_path" -C "$build_context/runtime"
 # The bundle is normalized before archiving, but this build runs with umask

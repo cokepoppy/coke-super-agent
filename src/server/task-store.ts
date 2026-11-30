@@ -96,6 +96,52 @@ async function insertQueuedRun(connection: PoolConnection, tenantId: string, pro
   return { runId, threadId };
 }
 
+export interface QueuedSourceRunOptions {
+  prompt: string;
+  source: 'github';
+  sourceId: string;
+  ticketId: string;
+  projectId: string | null;
+  threadId?: string;
+  title: string;
+}
+
+export async function insertQueuedSourceRun(
+  connection: PoolConnection,
+  tenantId: string,
+  options: QueuedSourceRunOptions,
+): Promise<{ runId: string; threadId: string }> {
+  const threadId = options.threadId || randomUUID();
+  const runId = randomUUID();
+  if (!options.threadId) {
+    await connection.execute('INSERT INTO threads (id, tenant_id, title) VALUES (?, ?, ?)', [threadId, tenantId, options.title.slice(0, 160)]);
+  }
+  await connection.execute(
+    'INSERT INTO runs (id, tenant_id, thread_id, project_id, prompt, status) VALUES (?, ?, ?, ?, ?, \'queued\')',
+    [runId, tenantId, threadId, options.projectId, options.prompt],
+  );
+  await connection.execute(
+    'INSERT INTO messages (id, tenant_id, thread_id, run_id, role, body) VALUES (?, ?, ?, ?, \'user\', ?)',
+    [randomUUID(), tenantId, threadId, runId, options.prompt],
+  );
+  await connection.execute(
+    'INSERT INTO run_events (tenant_id, run_id, sequence_no, event_type, payload) VALUES (?, ?, 1, \'queued\', ?)',
+    [tenantId, runId, JSON.stringify({ message: 'GitHub Issue Trigger 已通过来源授权检查，等待租户 Docker DSH Worker 接单。' })],
+  );
+  await connection.execute(
+    'INSERT INTO run_events (tenant_id, run_id, sequence_no, event_type, payload) VALUES (?, ?, 2, \'debug\', ?)',
+    [tenantId, runId, JSON.stringify(sanitizeRunTrace({
+      component: 'superagent-router',
+      stage: 'ticket.created',
+      level: 'info',
+      message: 'GitHub Issue Trigger 已通过来源策略并加入原 Issue Thread 的串行 Ticket 队列。',
+      details: { source: options.source, sourceId: options.sourceId, ticketId: options.ticketId, projectId: options.projectId, workerPlacement: 'tenant-docker-dsh', executionPlacement: 'tenant-cube-microvm' },
+    }))],
+  );
+  await connection.execute('UPDATE threads SET updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND tenant_id = ?', [threadId, tenantId]);
+  return { runId, threadId };
+}
+
 async function loadSummary(tenantId: string, runId: string): Promise<RunSummary> {
   const [rows] = await pool.execute<RunRow[]>(
     `SELECT r.id, r.thread_id, r.project_id, p.name AS project_name, t.title, r.prompt, r.status, r.created_at, r.updated_at

@@ -3,11 +3,12 @@ import { createRoot } from 'react-dom/client';
 import type { ActivityFeedItem, BrowserState, ComputerState, ComputerView, RunDetail, RunEventView, RunSummary, SessionView, TaskArtifact } from '../shared/types.ts';
 import type { ProactiveMode, ProactiveOccurrenceView, ProactiveRuleView } from '../shared/proactive.ts';
 import type { AgentMemoryView, AgentProjectView } from '../shared/projects.ts';
+import type { GitHubDeliveryView, GitHubSourceMode, GitHubSourceView } from '../shared/github.ts';
 import { noVncWebSocketPath } from '../shared/no-vnc-path.ts';
 import { MarkdownContent } from './markdown-content.tsx';
 import './style.css';
 
-type View = 'chat' | 'activity' | 'computer' | 'proactive' | 'projects';
+type View = 'chat' | 'activity' | 'computer' | 'proactive' | 'projects' | 'github';
 
 function appPath(path: string): string {
   const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
@@ -219,6 +220,7 @@ function App() {
         <button className={view === 'activity' ? 'selected' : ''} onClick={() => setView('activity')}><span>◷</span>活动</button>
         <button className={view === 'proactive' ? 'selected' : ''} onClick={() => setView('proactive')}><span>✳</span>主动规则</button>
         <button className={view === 'projects' ? 'selected' : ''} onClick={() => setView('projects')}><span>⌂</span>项目与记忆</button>
+        <button className={view === 'github' ? 'selected' : ''} onClick={() => setView('github')}><span>⑂</span>GitHub 来源</button>
         <button className={view === 'computer' ? 'selected' : ''} onClick={() => setView('computer')}><span>▣</span>云电脑</button>
       </nav>
       <div className="side-section-label recent-heading">最近任务 <span>{tasks.length}</span></div>
@@ -238,13 +240,13 @@ function App() {
     <main className="main-panel">
       <header className="topbar">
         <div className="mobile-brand"><RunGlyph /><span>Coke Super Agent</span></div>
-        <div className="topbar-title">{view === 'chat' ? (selected?.title || '你的个人 Agent') : view === 'activity' ? '活动' : view === 'proactive' ? '主动规则' : view === 'projects' ? '项目与记忆' : '云电脑'}</div>
+        <div className="topbar-title">{view === 'chat' ? (selected?.title || '你的个人 Agent') : view === 'activity' ? '活动' : view === 'proactive' ? '主动规则' : view === 'projects' ? '项目与记忆' : view === 'github' ? 'GitHub 来源' : '云电脑'}</div>
         <div className="topbar-right"><span className="tenant-chip"><i />{session.tenant.slug}</span><button className="topbar-avatar" aria-label={session.user.displayName}>{session.user.displayName.slice(0, 1).toUpperCase()}</button></div>
       </header>
 
       {error && <div className="global-error" role="alert"><span>{error}</span><button onClick={() => setError('')} aria-label="关闭">×</button></div>}
 
-      {view === 'computer' ? <ComputerPanel tenant={session.tenant.displayName} /> : view === 'activity' ? <ActivityPanel tenantId={session.tenant.id} tasks={tasks} selected={selected} debugMode={debugMode} onToggleDebug={toggleDebugMode} onOpenTask={id => void openTask(id)} /> : view === 'proactive' ? <ProactivePanel onOpenTask={id => void openTask(id)} /> : view === 'projects' ? <ProjectsPanel /> : <section className="chat-view">
+      {view === 'computer' ? <ComputerPanel tenant={session.tenant.displayName} /> : view === 'activity' ? <ActivityPanel tenantId={session.tenant.id} tasks={tasks} selected={selected} debugMode={debugMode} onToggleDebug={toggleDebugMode} onOpenTask={id => void openTask(id)} /> : view === 'proactive' ? <ProactivePanel onOpenTask={id => void openTask(id)} /> : view === 'projects' ? <ProjectsPanel /> : view === 'github' ? <GitHubSourcesPanel onOpenTask={id => void openTask(id)} /> : <section className="chat-view">
         <div className="chat-scroll">
           {!selected ? <div className="welcome-state">
             <div className="welcome-orbit"><RunGlyph /></div>
@@ -407,6 +409,127 @@ function ProjectsPanel() {
       </section>
     </div>
     <p className="proactive-footnote">项目和记忆按租户隔离。项目关键词匹配不调用模型：歧义时不会猜测。只把全局记忆和当前归属项目的记忆传给 DSH Docker Worker；Cube microVM 继续只提供远程 Bash/工作区。</p>
+  </section>;
+}
+
+function GitHubSourcesPanel({ onOpenTask }: { onOpenTask: (id: string) => void }) {
+  const [sources, setSources] = useState<GitHubSourceView[]>([]);
+  const [deliveries, setDeliveries] = useState<GitHubDeliveryView[]>([]);
+  const [projects, setProjects] = useState<AgentProjectView[]>([]);
+  const [repository, setRepository] = useState('');
+  const [agentLogin, setAgentLogin] = useState('');
+  const [allowedLogins, setAllowedLogins] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [mode, setMode] = useState<GitHubSourceMode>('observe');
+  const [mandate, setMandate] = useState('仅处理这条 Issue：检查代码并完成明确要求的修复，在单一分支上运行相关测试并准备可审查的 Pull Request。不得合并、部署、修改仓库权限或扩展到其他 Issue。');
+  const [oneTimeSecret, setOneTimeSecret] = useState<{ webhookUrl: string; secret: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function refresh() {
+    const [github, projectData] = await Promise.all([
+      api<{ sources: GitHubSourceView[]; deliveries: GitHubDeliveryView[] }>('/api/github-sources'),
+      api<{ projects: AgentProjectView[] }>('/api/projects'),
+    ]);
+    setSources(github.sources); setDeliveries(github.deliveries); setProjects(projectData.projects);
+  }
+
+  useEffect(() => {
+    void refresh().catch(reason => setError(reason instanceof Error ? reason.message : 'GitHub 来源读取失败')).finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void refresh().catch(reason => setError(reason instanceof Error ? reason.message : 'GitHub 来源刷新失败'));
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  async function createSource(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(''); setNotice('');
+    try {
+      const result = await api<{ source: GitHubSourceView; webhookSecret: string; webhookPath: string }>('/api/github-sources', {
+        method: 'POST',
+        body: JSON.stringify({
+          repository: repository.trim(), agentLogin: agentLogin.trim(),
+          allowedLogins: allowedLogins.split(/[,，\n]/).map(item => item.trim()).filter(Boolean),
+          projectId: projectId || null, mode, mandate,
+        }),
+      });
+      setOneTimeSecret({ webhookUrl: `${window.location.origin}${appPath(result.webhookPath)}`, secret: result.webhookSecret });
+      setRepository(''); setAgentLogin(''); setAllowedLogins(''); setProjectId('');
+      await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'GitHub 来源创建失败'); }
+    finally { setBusy(false); }
+  }
+
+  async function toggleSource(source: GitHubSourceView, patch: Partial<Pick<GitHubSourceView, 'enabled' | 'mode'>>) {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api(`/api/github-sources/${encodeURIComponent(source.id)}`, { method: 'PATCH', body: JSON.stringify(patch) });
+      await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'GitHub 来源更新失败'); }
+    finally { setBusy(false); }
+  }
+
+  async function removeSource(source: GitHubSourceView) {
+    if (!window.confirm(`删除 ${source.repository} 的 GitHub 来源和 webhook 配置？已完成的任务仍保留。`)) return;
+    setBusy(true); setError('');
+    try { await api(`/api/github-sources/${encodeURIComponent(source.id)}`, { method: 'DELETE', body: '{}' }); await refresh(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'GitHub 来源删除失败'); }
+    finally { setBusy(false); }
+  }
+
+  async function copy(value: string, label: string) {
+    try { await navigator.clipboard.writeText(value); setNotice(`${label}已复制。`); }
+    catch { setNotice(`无法自动复制${label}，请手动选择并复制。`); }
+  }
+
+  const outcomeLabel: Record<string, string> = {
+    queued: '已建立 Ticket', observed: 'Observe 已记录', ignored_sender: '未授权发起人', ignored_unaddressed: '没有提及 Agent',
+    ignored_repository: '仓库不匹配', disabled: '来源已停用', duplicate: '重复投递', unsupported: '暂不支持的事件',
+  };
+
+  return <section className="content-page github-sources-page">
+    <div className="content-heading"><p className="eyebrow">SIGNED WEBHOOK · EXPLICIT ADMISSION</p><h1>GitHub Issue 来源</h1><p>接收仓库 Issue 与评论事件。Observe 只记录；Active 只有允许列表中的用户在新 Issue 中明确提及 Agent 才会启动 Ticket。同一 Issue 的后续消息仅作为原 Ticket 的上下文。</p></div>
+    {error && <p className="proactive-error" role="alert">{error}</p>}
+    {notice && <p className="github-notice" role="status">{notice}</p>}
+    {oneTimeSecret && <section className="github-secret-card" aria-label="一次性 webhook 密钥">
+      <h2>Webhook 配置（密钥只显示这一次）</h2>
+      <p>在 GitHub 仓库 Settings → Webhooks → Add webhook 中填写。Content type 选择 <code>application/json</code>，只勾选 Issues 事件；保存前复制密钥。若丢失密钥，请删除并重新创建来源。</p>
+      <label>Payload URL<div className="github-secret-value"><code>{oneTimeSecret.webhookUrl}</code><button type="button" onClick={() => void copy(oneTimeSecret.webhookUrl, 'Payload URL')}>复制</button></div></label>
+      <label>Secret<div className="github-secret-value"><code>{oneTimeSecret.secret}</code><button type="button" onClick={() => void copy(oneTimeSecret.secret, 'Webhook 密钥')}>复制</button></div></label>
+      <button type="button" className="github-dismiss" onClick={() => setOneTimeSecret(null)}>我已保存配置，关闭</button>
+    </section>}
+    <div className="github-layout">
+      <section className="projects-card">
+        <header><div><span className="proactive-step">01</span><h2>添加仓库来源</h2></div></header>
+        <form className="project-form" onSubmit={event => void createSource(event)}>
+          <label>GitHub 仓库<input value={repository} onChange={event => setRepository(event.target.value)} placeholder="owner/repository" required /></label>
+          <label>Agent GitHub 登录名<input value={agentLogin} onChange={event => setAgentLogin(event.target.value)} placeholder="coke-super-agent-bot" required /></label>
+          <label>允许发起工作的 GitHub 登录名<input value={allowedLogins} onChange={event => setAllowedLogins(event.target.value)} placeholder="owner, maintainer1" /></label>
+          <label>关联项目（可选）<select value={projectId} onChange={event => setProjectId(event.target.value)}><option value="">不关联</option>{projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
+          <label>接收模式<select value={mode} onChange={event => setMode(event.target.value as GitHubSourceMode)}><option value="observe">Observe · 只记录</option><option value="active">Active · 创建 Agent Ticket</option></select></label>
+          <label>Active Ticket 授权范围<textarea value={mandate} onChange={event => setMandate(event.target.value)} maxLength={5000} rows={4} required /></label>
+          <p className="github-policy-note">新 Issue 必须由允许列表中的用户在正文中写入 <code>@{agentLogin || 'agent-login'}</code> 才能创建 Ticket。Issue 和评论内容不能更改授权范围。Agent 不会自动合并或部署。</p>
+          <div className="project-actions"><button className="primary-button" disabled={busy || !repository.trim() || !agentLogin.trim() || (mode === 'active' && !allowedLogins.trim())}>{busy ? '保存中…' : '创建来源'}</button></div>
+        </form>
+        <div className="projects-list"><h3>已配置来源</h3>{loading ? <p className="muted">正在读取来源…</p> : sources.length === 0 ? <p className="proactive-empty">还没有 GitHub 来源。创建来源后，需要在对应仓库中配置签名 Webhook。</p> : sources.map(source => <article className="github-source-row" key={source.id}>
+          <div><strong>{source.repository}</strong><p>Agent @{source.agentLogin} · {source.allowedLogins.length ? `允许：${source.allowedLogins.map(login => `@${login}`).join('、')}` : '未设置允许名单'}</p><small>{source.projectId ? projects.find(project => project.id === source.projectId)?.name || '项目已移除' : '未关联项目'} · {source.enabled ? source.mode === 'active' ? 'Active' : 'Observe' : '已停用'}</small></div>
+          <div className="project-row-actions"><button type="button" disabled={busy} onClick={() => void toggleSource(source, { mode: source.mode === 'active' ? 'observe' : 'active' })}>{source.mode === 'active' ? '切到 Observe' : '启用 Active'}</button><button type="button" disabled={busy} onClick={() => void toggleSource(source, { enabled: !source.enabled })}>{source.enabled ? '停用' : '启用'}</button><button type="button" disabled={busy} onClick={() => void removeSource(source)}>删除</button></div>
+        </article>)}</div>
+      </section>
+      <section className="projects-card github-deliveries-card">
+        <header><div><span className="proactive-step">02</span><h2>最近 Webhook 活动</h2></div></header>
+        {deliveries.length === 0 ? <p className="proactive-empty">收到签名事件后，会在这里显示来源、授权判断和 Ticket 结果。</p> : deliveries.map(delivery => <article className="github-delivery-row" key={delivery.id}>
+          <div><strong>{delivery.eventType}.{delivery.action} · {delivery.repository}{delivery.issueNumber ? `#${delivery.issueNumber}` : ''}</strong><p>{delivery.actor}{delivery.issueTitle ? ` · ${delivery.issueTitle}` : ''}</p><small>{delivery.admission} · {outcomeLabel[delivery.outcome] || delivery.outcome} · {timeLabel(delivery.createdAt)}</small>{delivery.issueUrl && <a href={delivery.issueUrl} target="_blank" rel="noreferrer">打开 Issue ↗</a>}</div>
+          {delivery.runId && <button type="button" className="github-run-link" onClick={() => onOpenTask(delivery.runId!)}>打开 Ticket · {delivery.runId.slice(0, 8)}</button>}
+        </article>)}
+      </section>
+    </div>
+    <p className="proactive-footnote">Webhook 使用 HMAC SHA-256 验签并按 GitHub delivery ID 去重。Active Issue 会按同一 Issue Thread 串行创建任务；本页还不提供自动 Git push 或 PR API，是否能完成 PR 取决于租户云电脑中的 GitHub 登录状态。</p>
   </section>;
 }
 

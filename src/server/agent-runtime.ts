@@ -36,6 +36,7 @@ import { claimAndStartDockerDsh, DockerDshRecoveryPendingError } from './docker-
 import { waitForDockerDshStartupEvidence } from './docker-dsh-startup-recovery.ts';
 import { dispatchDueProactiveRules, getProactiveTicketContext } from './proactive-store.ts';
 import { getAgentWorkspaceContext } from './project-memory-store.ts';
+import { getGitHubIssueTicketContext } from './github-source-store.ts';
 
 interface PendingRun extends RowDataPacket {
   id: string;
@@ -588,6 +589,7 @@ async function executeDshRunInDocker(run: PendingRun, model: { baseUrl: string; 
     writeInput: async () => {
       const proactive = await getProactiveTicketContext(run.tenant_id, run.id);
       const workspaceContext = await getAgentWorkspaceContext(run.tenant_id, run.id);
+      const githubIssue = await getGitHubIssueTicketContext(run.tenant_id, run.id);
       if (proactive) await trace(run, {
         component: 'superagent-router',
         stage: 'ticket.context.loaded',
@@ -602,6 +604,13 @@ async function executeDshRunInDocker(run: PendingRun, model: { baseUrl: string; 
         message: '已加载当前租户明确保存的项目与记忆上下文；未读取其他租户或未关联项目的专属记忆。',
         details: { projectId: workspaceContext.project?.id || null, memoryCount: workspaceContext.memories.length, workerPlacement: 'tenant-docker-dsh' },
       });
+      if (githubIssue) await trace(run, {
+        component: 'superagent-router',
+        stage: 'ticket.context.github-issue.loaded',
+        level: 'info',
+        message: '已从签名 GitHub webhook 加载 Issue Ticket 的不可变授权范围和来源上下文。',
+        details: { ticketId: githubIssue.ticketId, sourceId: githubIssue.sourceId, issueNumber: githubIssue.issueNumber, admission: githubIssue.admission, workerPlacement: 'tenant-docker-dsh' },
+      });
       await writeTenantDockerDshInput(run.tenant_id, run.id, {
         threadId: run.thread_id,
         prompt: run.prompt,
@@ -612,6 +621,7 @@ async function executeDshRunInDocker(run: PendingRun, model: { baseUrl: string; 
         terminalBridgeToken,
         ...(proactive ? { proactive } : {}),
         ...(workspaceContext && (workspaceContext.project || workspaceContext.memories.length) ? { workspaceContext } : {}),
+        ...(githubIssue ? { githubIssue } : {}),
       });
       await trace(run, { component: 'docker', stage: 'dsh.input.write.complete', level: 'info', message: '任务输入和一次性启动意图已写入租户 runtime 卷。', durationMs: Date.now() - inputStartedAt, details: { inputBytes: Buffer.byteLength(JSON.stringify({ runId: run.id, threadId: run.thread_id, prompt: run.prompt, baseUrl: model.baseUrl, model: model.model })), stateRoot: '/var/lib/csa-agent-runtime' } });
     },

@@ -13,6 +13,8 @@ import { runGuestPty, type GuestPtyStageEvent } from './runtime-bundle.ts';
 import { createQueuedReplyRun, createQueuedRun, getRunDetail, listEventsAfter, listRecentActivity, listRuns, runExists } from './task-store.ts';
 import { createProactiveRule, deleteProactiveRule, listProactiveRules, patchProactiveRule } from './proactive-store.ts';
 import { deleteAgentMemory, deleteAgentProject, listAgentMemories, listAgentProjects, saveAgentMemory, saveAgentProject } from './project-memory-store.ts';
+import { createGitHubSource, deleteGitHubSource, getGitHubWebhookConfig, listGitHubSources, patchGitHubSource, recordGitHubWebhook } from './github-source-store.ts';
+import { normalizeGitHubWebhookEvent, verifyGitHubWebhookSignature } from './github-source-policy.ts';
 import { ComputerNotConfiguredError, ComputerNotReadyError, ComputerOperationError, ComputerRecoveryRequiredError, DesktopNotReadyError, connectTenantSandbox, getTenantBrowserState, getTenantComputer, retryTenantBrowser, startTenantComputer } from './computer.ts';
 import { proxyDesktopHttp, proxyDesktopUpgrade } from './desktop-proxy.ts';
 import { scheduleAgentRun } from './agent-runtime.ts';
@@ -72,6 +74,18 @@ async function readJson(req: IncomingMessage, maxBytes = bodyLimit): Promise<Rec
   return value as Record<string, unknown>;
 }
 
+async function readRawBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += value.byteLength;
+    if (total > maxBytes) throw new HttpError(413, 'Webhook 内容过大');
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
 class HttpError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
@@ -123,6 +137,15 @@ function routeProactiveRuleId(pathname: string): string | null {
 
 function routeWorkspaceRecordId(pathname: string, kind: 'projects' | 'memories'): string | null {
   const match = pathname.match(new RegExp(`^/api/${kind}/([^/]+)$`));
+  if (!match) return null;
+  try {
+    const value = decodeURIComponent(match[1]);
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : null;
+  } catch { return null; }
+}
+
+function routeGitHubSourceId(pathname: string, prefix: '/api/github-sources/' | '/api/webhooks/github/'): string | null {
+  const match = pathname.match(new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^/]+)$`));
   if (!match) return null;
   try {
     const value = decodeURIComponent(match[1]);
@@ -220,6 +243,41 @@ export function createHttpServer() {
       if (method === 'GET' && url.pathname === '/health') {
         await pool.query('SELECT 1');
         json(res, 200, { status: 'ok', database: 'ok' });
+        return;
+      }
+
+      const githubWebhookSourceId = routeGitHubSourceId(url.pathname, '/api/webhooks/github/');
+      if (method === 'POST' && githubWebhookSourceId) {
+        const source = await getGitHubWebhookConfig(githubWebhookSourceId);
+        if (!source) throw new HttpError(404, 'GitHub webhook 来源不存在');
+        const rawBody = await readRawBody(req, 256 * 1024);
+        if (!verifyGitHubWebhookSignature(source.secret, rawBody, req.headers['x-hub-signature-256'])) {
+          writeHttpLog('github.webhook.signature.rejected', 'warning', { requestId, sourceId: githubWebhookSourceId });
+          throw new HttpError(401, 'GitHub webhook 签名无效');
+        }
+        const deliveryHeader = req.headers['x-github-delivery'];
+        const deliveryId = typeof deliveryHeader === 'string' && /^[A-Za-z0-9-]{1,128}$/.test(deliveryHeader) ? deliveryHeader : '';
+        if (!deliveryId) throw new HttpError(400, 'GitHub delivery id 无效');
+        let payload: unknown;
+        try { payload = JSON.parse(rawBody.toString('utf8')); }
+        catch { throw new HttpError(400, 'GitHub webhook JSON 无效'); }
+        let event;
+        try { event = normalizeGitHubWebhookEvent(typeof req.headers['x-github-event'] === 'string' ? req.headers['x-github-event'] : undefined, payload); }
+        catch { throw new HttpError(400, 'GitHub webhook payload 无效'); }
+        if (!event) {
+          writeHttpLog('github.webhook.ignored.unsupported', 'info', { requestId, tenantId: source.tenantId, sourceId: githubWebhookSourceId });
+          json(res, 202, { accepted: true, outcome: 'unsupported' });
+          return;
+        }
+        const result = await recordGitHubWebhook(githubWebhookSourceId, deliveryId, event);
+        if (!result) throw new HttpError(404, 'GitHub webhook 来源不存在');
+        if (result.runId) scheduleAgentRun(result.tenantId);
+        writeHttpLog(`github.webhook.${result.outcome}`, result.duplicate ? 'info' : result.outcome.startsWith('ignored') ? 'warning' : 'info', {
+          requestId, tenantId: result.tenantId, sourceId: result.sourceId, deliveryId,
+          eventType: event.eventType, action: event.action, actor: event.actor, issueNumber: result.issueNumber,
+          duplicate: result.duplicate, runId: result.runId,
+        });
+        json(res, 202, { accepted: true, duplicate: result.duplicate, outcome: result.outcome, runId: result.runId });
         return;
       }
 
@@ -435,6 +493,44 @@ export function createHttpServer() {
         return;
       }
 
+      if (method === 'GET' && url.pathname === '/api/github-sources') {
+        json(res, 200, await listGitHubSources(session.tenant.id));
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/github-sources') {
+        requireSameOrigin(req);
+        const body = await readJson(req);
+        const allowedKeys = new Set(['projectId', 'repository', 'agentLogin', 'allowedLogins', 'mode', 'mandate']);
+        if (Object.keys(body).some(key => !allowedKeys.has(key))) throw new HttpError(400, 'GitHub 来源包含不支持的字段');
+        const created = await createGitHubSource(session.tenant.id, body);
+        writeHttpLog('github.source.created', 'info', { requestId, tenantId, sourceId: created.source.id, repository: created.source.repository, mode: created.source.mode });
+        json(res, 201, { source: created.source, webhookSecret: created.webhookSecret, webhookPath: `/api/webhooks/github/${created.source.id}` });
+        return;
+      }
+
+      const githubSourceId = routeGitHubSourceId(url.pathname, '/api/github-sources/');
+      if (githubSourceId && method === 'PATCH') {
+        requireSameOrigin(req);
+        const body = await readJson(req);
+        const allowedKeys = new Set(['projectId', 'agentLogin', 'allowedLogins', 'mode', 'mandate', 'enabled']);
+        if (Object.keys(body).some(key => !allowedKeys.has(key))) throw new HttpError(400, 'GitHub 来源包含不支持的字段');
+        const source = await patchGitHubSource(session.tenant.id, githubSourceId, body);
+        if (!source) throw new HttpError(404, 'GitHub 来源不存在');
+        writeHttpLog('github.source.updated', 'info', { requestId, tenantId, sourceId: source.id, enabled: source.enabled, mode: source.mode });
+        json(res, 200, { source });
+        return;
+      }
+
+      if (githubSourceId && method === 'DELETE') {
+        requireSameOrigin(req);
+        const deleted = await deleteGitHubSource(session.tenant.id, githubSourceId);
+        if (!deleted) throw new HttpError(404, 'GitHub 来源不存在');
+        writeHttpLog('github.source.deleted', 'info', { requestId, tenantId, sourceId: githubSourceId });
+        json(res, 200, { deleted: true });
+        return;
+      }
+
       if (method === 'GET' && url.pathname === '/api/projects') {
         json(res, 200, { projects: await listAgentProjects(session.tenant.id), memories: await listAgentMemories(session.tenant.id) });
         return;
@@ -632,6 +728,10 @@ export function createHttpServer() {
       else if (/^(项目名称必须|项目说明不能|项目关键词|GitHub 仓库|记忆所属项目|记忆标题必须|记忆内容必须)/.test(initialMessage)) failureStatus = 400;
       else if (/^同一租户下已存在/.test(initialMessage)) failureStatus = 409;
       else if (/^(项目不存在|记忆不存在)/.test(initialMessage)) failureStatus = 404;
+      else if (/^GitHub 来源仍有/.test(initialMessage)) failureStatus = 409;
+      else if (/^同一租户下已存在该 GitHub 仓库来源/.test(initialMessage)) failureStatus = 409;
+      else if (/^(GitHub 来源关联项目不存在)/.test(initialMessage)) failureStatus = 404;
+      else if (/^(GitHub 来源关联项目无效|GitHub 仓库|Agent GitHub 登录名|允许的 GitHub|最多允许|Active 模式|GitHub Ticket 授权范围|GitHub 来源仓库)/.test(initialMessage)) failureStatus = 400;
       writeHttpLog('request.failed', failureStatus >= 500 ? 'error' : 'warning', {
         requestId,
         tenantId: tenantId || undefined,
@@ -653,6 +753,9 @@ export function createHttpServer() {
       if (/^(项目名称必须|项目说明不能|项目关键词|GitHub 仓库|记忆所属项目|记忆标题必须|记忆内容必须)/.test(message)) { json(res, 400, { error: message }); return; }
       if (/^同一租户下已存在/.test(message)) { json(res, 409, { error: message }); return; }
       if (/^(项目不存在|记忆不存在)/.test(message)) { json(res, 404, { error: message }); return; }
+      if (/^GitHub 来源仍有/.test(message) || /^同一租户下已存在该 GitHub 仓库来源/.test(message)) { json(res, 409, { error: message }); return; }
+      if (/^GitHub 来源关联项目不存在/.test(message)) { json(res, 404, { error: message }); return; }
+      if (/^(GitHub 来源关联项目无效|GitHub 仓库|Agent GitHub 登录名|允许的 GitHub|最多允许|Active 模式|GitHub Ticket 授权范围|GitHub 来源仓库)/.test(message)) { json(res, 400, { error: message }); return; }
       json(res, 500, { error: '服务暂时不可用' });
     }
   });

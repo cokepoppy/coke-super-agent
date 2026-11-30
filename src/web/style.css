@@ -273,6 +273,24 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .project-row-actions { flex: none; }
 .run-status-copy strong { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .project-chip { display: inline-flex; align-items: center; min-height: 19px; padding: 0 7px; border-radius: 10px; background: #f2eef8; color: #725f91; font-size: 8px; font-weight: 550; }
+.github-layout { max-width: 1160px; margin: 0 auto; display: grid; grid-template-columns: minmax(350px, 1fr) minmax(300px, .9fr); align-items: start; gap: 15px; }
+.github-policy-note, .github-secret-card p { margin: 0; color: #85808b; font-size: 10px; line-height: 1.6; }
+.github-notice { max-width: 1160px; margin: 0 auto 12px; padding: 10px 12px; border-radius: 8px; background: #edf7f0; color: #447d5d; font-size: 11px; }
+.github-secret-card { max-width: 1160px; margin: 0 auto 15px; padding: 16px; border: 1px solid #e7deef; border-radius: 12px; background: #fcfaff; }
+.github-secret-card h2 { margin: 0 0 8px; color: #514d57; font-size: 13px; }
+.github-secret-card>label { display: grid; gap: 6px; margin-top: 12px; color: #716e77; font-size: 10px; font-weight: 600; }
+.github-secret-value { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.github-secret-value code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 9px; border-radius: 7px; background: #f1eef5; color: #4b4455; font-size: 10px; user-select: all; }
+.github-secret-value button, .github-dismiss { min-height: 30px; padding: 0 10px; border: 1px solid #e1dae9; border-radius: 7px; background: #fff; color: #695a7b; font: inherit; font-size: 10px; cursor: pointer; }
+.github-dismiss { margin-top: 12px; }
+.github-source-row, .github-delivery-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid #f0efed; }
+.github-source-row>div:first-child, .github-delivery-row>div:first-child { min-width: 0; display: grid; gap: 4px; }
+.github-source-row strong, .github-delivery-row strong { color: #55515b; font-size: 10px; font-weight: 650; overflow-wrap: anywhere; }
+.github-source-row p, .github-delivery-row p { margin: 0; color: #79757f; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
+.github-source-row small, .github-delivery-row small { color: #9c98a1; font-size: 9px; line-height: 1.5; }
+.github-delivery-row a { color: #756391; font-size: 9px; text-decoration: none; }
+.github-delivery-row>code { flex: none; color: #9c98a1; font-size: 8px; }
+.github-run-link { flex: none; min-height: 26px; padding: 0 8px; border: 1px solid #e8e5e9; border-radius: 7px; background: #fff; color: #756391; font: inherit; font-size: 9px; cursor: pointer; }
 .proactive-occurrence.queued { border-left: 3px solid #69b788; padding-left: 8px; }
 .proactive-occurrence.skipped_busy { border-left: 3px solid #d5aa59; padding-left: 8px; }
 .proactive-empty { margin: 0; padding: 9px 2px; color: #9b98a0; font-size: 10px; line-height: 1.6; }
@@ -354,6 +372,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   .proactive-create-card, .proactive-rules-card, .proactive-history-card { padding: 13px; }
   .projects-layout { grid-template-columns: 1fr; }
   .projects-card { padding: 13px; }
+  .github-layout { grid-template-columns: 1fr; }
+  .github-source-row { flex-direction: column; }
+  .github-source-row .project-row-actions { justify-content: flex-start; flex-wrap: wrap; }
   .activity-events { min-height: 180px; }
   .computer-page { padding: 28px 20px; }
 }

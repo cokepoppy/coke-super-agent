@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import type { BrowserState, RunTraceEvent } from '../shared/types.ts';
 import type { ProactiveTicketContext } from '../shared/proactive.ts';
 import type { AgentWorkspaceContext } from '../shared/projects.ts';
+import type { GitHubIssueTicketContext } from '../shared/github.ts';
 import { config } from './config.ts';
 import { resolveDockerBrowserStatus } from './docker-browser-status.ts';
 import { claimDockerDshLaunchIntentScript } from './docker-dsh-launch-intent.ts';
@@ -43,6 +44,7 @@ export interface DockerAgentTaskInput {
   terminalBridgeToken: string;
   proactive?: ProactiveTicketContext;
   workspaceContext?: AgentWorkspaceContext;
+  githubIssue?: GitHubIssueTicketContext;
 }
 
 export interface DockerAgentState {

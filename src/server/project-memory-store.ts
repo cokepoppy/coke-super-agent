@@ -137,6 +137,8 @@ export async function deleteAgentProject(tenantId: string, projectId: string): P
     const row = await getProjectRow(tenantId, projectId, connection);
     if (!row) { await connection.rollback(); committed = true; return false; }
     await connection.execute('UPDATE runs SET project_id = NULL WHERE tenant_id = ? AND project_id = ?', [tenantId, projectId]);
+    await connection.execute('UPDATE github_sources SET project_id = NULL WHERE tenant_id = ? AND project_id = ?', [tenantId, projectId]);
+    await connection.execute('UPDATE github_issue_threads SET project_id = NULL WHERE tenant_id = ? AND project_id = ?', [tenantId, projectId]);
     await connection.execute('DELETE FROM agent_projects WHERE id = ? AND tenant_id = ?', [projectId, tenantId]);
     await connection.commit();
     committed = true;
