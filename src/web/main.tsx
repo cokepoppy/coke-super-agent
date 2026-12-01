@@ -117,10 +117,14 @@ function App() {
     });
   }
 
-  async function loadTasks() {
+  async function loadTasks(selectFirstIfEmpty = false) {
     const result = await api<{ tasks: RunSummary[] }>('/api/tasks');
     setTasks(result.tasks);
-    setSelectedId(current => current && result.tasks.some(task => task.id === current) ? current : result.tasks[0]?.id || null);
+    setSelectedId(current => {
+      if (current && result.tasks.some(task => task.id === current)) return current;
+      if (current) return result.tasks[0]?.id || null;
+      return selectFirstIfEmpty ? result.tasks[0]?.id || null : null;
+    });
   }
 
   async function openTask(id: string) {
@@ -138,7 +142,7 @@ function App() {
     void api<{ session: SessionView }>('/api/auth/session').then(async result => {
       if (!active) return;
       setSession(result.session);
-      try { await loadTasks(); } catch (reason) { if (active) setError(reason instanceof Error ? reason.message : '任务列表读取失败'); }
+      try { await loadTasks(true); } catch (reason) { if (active) setError(reason instanceof Error ? reason.message : '任务列表读取失败'); }
     }).catch(() => { if (active) setSession(null); }).finally(() => { if (active) setAuthChecked(true); });
     return () => { active = false; };
   }, []);
