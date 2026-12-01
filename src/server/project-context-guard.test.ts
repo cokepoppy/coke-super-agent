@@ -12,6 +12,7 @@ test('does not treat a general explanation or a prohibition as a retrieval reque
   assert.equal(requiresProjectContext('解释一下项目记忆功能的设计思路。'), false);
   assert.equal(requiresProjectContext('不要读取项目记忆，只解释它的用途。'), false);
   assert.equal(requiresProjectContext('Please do not read the project notes.'), false);
+  assert.equal(requiresProjectContext('只调用 computer_terminal。禁止 Browser、Desktop、project context 或其他工具。创建文件后读取文件内容并核验。'), false);
 });
 
 test('uses a clear no-tool response when no unique project was selected', () => {
