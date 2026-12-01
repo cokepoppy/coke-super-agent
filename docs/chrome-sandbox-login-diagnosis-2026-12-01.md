@@ -23,5 +23,6 @@
 - API-only release `.6` 已部署。公网 health 返回 `{"status":"ok","database":"ok"}`；匿名 session 仍为 401；3 个 `waiting_for_user` 任务保留。没有数据库迁移，也没有改动 VPS 隧道、MySQL、Cube 或 Docker Desktop。
 - Alice 的租户桌面已由服务协调器重建并运行，保留 `/workspace` 和 `/var/lib/csa-agent-runtime` 持久卷。容器标签为 `chromium-userns-seccomp-v1`，环境为 `COKE_DESKTOP_CHROME_NO_SANDBOX=0`，Docker 仍启用 `no-new-privileges` 和自定义默认拒绝 seccomp。运行中的主 Chrome 进程没有 `--no-sandbox` 参数。
 - 同一 seccomp 配置在一次性无网络容器中打开 `chrome://sandbox` 时，显示 Namespace、PID namespace、Network namespace、Chrome Seccomp-BPF 均已启用，并显示 `You are adequately sandboxed.`。
-- 当前页面显示静态 UI `.4`，这是预期组合：本次 `.6` 只改 API 和容器创建配置，没有前端改动。Computer Use 无法稳定绑定当前 Chrome 标签；云桌面重建后的可见 noVNC 重连和免登录网页点击验收尚未完成。
-- 没有再次尝试 Google 登录。该修复应移除截图中的 `--no-sandbox` 警告并恢复 Chrome 内部 sandbox，但不能保证 Google 会接受此自动化浏览器环境；Google 登录结果仍未验证。
+- 当前页面显示静态 UI `.4`，这是预期组合：本次 `.6` 只改 API 和容器创建配置，没有前端改动。重建后通过公网产品 UI 点击“云电脑”，noVNC 已重新连接，页面显示“浏览器可操作”；可见的租户 Chrome 打开在 `about:blank`，没有 `--no-sandbox` 安全警告。Chrome 提示 “Restore pages? Chrome didn't shut down correctly.”；没有点击 Restore，也没有恢复先前页面。
+- Browser User 免登录网站点击验收尚未完成。
+- 没有重试 Google 登录。该修复已移除截图中的 `--no-sandbox` 警告并恢复 Chrome 内部 sandbox，但不能保证 Google 会接受此自动化浏览器环境；Google 登录结果仍未验证。
