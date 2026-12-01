@@ -652,8 +652,8 @@ async function runDockerDesktopBootstrap(tenantId: string, sandboxId: string, ge
       throw new DesktopBootstrapLeaseLostError('Tenant desktop generation changed before Docker container startup.');
     }
     const target = await ensureTenantDockerDesktop(tenantId);
-    if (target.imageUpdated) {
-      await emitTrace(trace, { component: 'desktop', stage: 'docker.container.image-updated', level: 'warning', message: '租户 Docker 桌面镜像已更新；原桌面与 Agent 持久卷保留，更新前确认没有运行中的 DSH 进程。', details: { sandboxId, generation, loopbackPort: target.port, image: config.docker.desktopImage } }, tenantId, runId);
+    if (target.containerUpdated) {
+      await emitTrace(trace, { component: 'desktop', stage: 'docker.container.updated', level: 'warning', message: '租户 Docker 桌面容器配置已更新；桌面与 Agent 持久卷保留，并确认没有运行中的 DSH 进程。', details: { sandboxId, generation, loopbackPort: target.port, image: config.docker.desktopImage, chromeSandboxProfile: 'chromium-userns-seccomp-v1' } }, tenantId, runId);
     }
     await emitTrace(trace, { component: 'desktop', stage: 'docker.container.running', level: 'info', message: '租户 Docker 桌面容器已启动，正在检查可见桌面、Chrome CDP 与 noVNC。', details: { sandboxId, generation, loopbackPort: target.port } }, tenantId, runId);
     const deadline = Date.now() + 180_000;

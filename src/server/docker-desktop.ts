@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import type { BrowserState, RunTraceEvent } from '../shared/types.ts';
 import type { ProactiveTicketContext } from '../shared/proactive.ts';
 import type { AgentWorkspaceContext } from '../shared/projects.ts';
@@ -15,13 +16,15 @@ const desktopUid = '1000';
 const agentUid = '1001';
 const desktopVolumeSuffix = '-desktop';
 const runtimeVolumeSuffix = '-runtime';
+const chromeSandboxProfileVersion = 'chromium-userns-seccomp-v1';
+const chromeSandboxProfilePath = fileURLToPath(new URL('../../images/coke-super-agent-docker-desktop/chrome-seccomp.json', import.meta.url));
 const tenantUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const runUuid = tenantUuid;
 
 export interface DockerDesktopTarget {
   hostname: '127.0.0.1';
   port: number;
-  imageUpdated?: boolean;
+  containerUpdated?: boolean;
 }
 
 export interface DockerDesktopProbe {
@@ -136,12 +139,30 @@ async function hostPort(name: string): Promise<number> {
   return port;
 }
 
+async function hasCurrentChromeSandboxConfiguration(name: string): Promise<boolean> {
+  const [sandboxProfile, environmentJson, securityOptionsJson] = await Promise.all([
+    docker(['container', 'inspect', '--format', '{{index .Config.Labels "com.coke-super-agent.chrome-sandbox-profile"}}', name]),
+    docker(['container', 'inspect', '--format', '{{json .Config.Env}}', name]),
+    docker(['container', 'inspect', '--format', '{{json .HostConfig.SecurityOpt}}', name]),
+  ]);
+  const environment = JSON.parse(environmentJson) as string[] | null;
+  const chromeNoSandbox = environment?.find(value => value.startsWith('COKE_DESKTOP_CHROME_NO_SANDBOX='))?.split('=', 2)[1] || '';
+  const securityOptions = JSON.parse(securityOptionsJson) as string[] | null;
+  return sandboxProfile === chromeSandboxProfileVersion
+    && chromeNoSandbox === '0'
+    && Array.isArray(securityOptions)
+    && securityOptions.some(value => value.startsWith('seccomp='));
+}
+
 export async function ensureTenantDockerDesktop(tenantId: string): Promise<DockerDesktopTarget> {
   const name = tenantDockerContainerName(tenantId);
   const exists = await containerExists(name);
   if (exists) {
     const image = await docker(['container', 'inspect', '--format', '{{.Config.Image}}', name]);
-    if (image !== config.docker.desktopImage) {
+    const sandboxProfile = await docker(['container', 'inspect', '--format', '{{index .Config.Labels "com.coke-super-agent.chrome-sandbox-profile"}}', name]);
+    const needsUpdate = image !== config.docker.desktopImage
+      || !await hasCurrentChromeSandboxConfiguration(name);
+    if (needsUpdate) {
       const role = await docker(['container', 'inspect', '--format', '{{index .Config.Labels "com.coke-super-agent.role"}}', name]);
       const tenantLabel = await docker(['container', 'inspect', '--format', '{{index .Config.Labels "com.coke-super-agent.tenant"}}', name]);
       const mounts = await docker(['container', 'inspect', '--format', '{{range .Mounts}}{{println .Name .Destination}}{{end}}', name]);
@@ -150,7 +171,7 @@ export async function ensureTenantDockerDesktop(tenantId: string): Promise<Docke
       if (role !== 'tenant-desktop-dsh' || tenantLabel !== tenantSuffix(tenantId)
         || !mounts.split(/\r?\n/).some(line => line.trim() === `${desktopVolume} /workspace`)
         || !mounts.split(/\r?\n/).some(line => line.trim() === `${runtimeVolume} ${runtimeRoot}`)) {
-        throw new Error(`Tenant Docker desktop image mismatch (found=${image}, expected=${config.docker.desktopImage}); container identity or persistent volumes do not match, so it was preserved.`);
+        throw new Error(`Tenant Docker desktop configuration mismatch (image=${image}, expected=${config.docker.desktopImage}, sandboxProfile=${sandboxProfile || 'missing'}); container identity or persistent volumes do not match, so it was preserved.`);
       }
       const running = await docker(['container', 'inspect', '--format', '{{.State.Running}}', name]);
       if (running === 'true') {
@@ -163,14 +184,14 @@ export async function ensureTenantDockerDesktop(tenantId: string): Promise<Docke
         for (const pid of activePids) {
           const commandLine = await docker(['exec', name, '/usr/bin/cat', `/proc/${pid}/cmdline`], 5_000).catch(() => '');
           if (commandLine.replace(/\0/g, ' ').includes('run-task.bundle.mjs')) {
-            throw new Error(`Tenant Docker desktop image update is deferred because DSH PID ${pid} is still running.`);
+            throw new Error(`Tenant Docker desktop configuration update is deferred because DSH PID ${pid} is still running.`);
           }
         }
         await docker(['stop', '--time', '20', name], 60_000);
       }
       await docker(['container', 'rm', name], 60_000);
       const target = await createTenantDockerDesktopContainer(tenantId, name);
-      return { ...target, imageUpdated: true };
+      return { ...target, containerUpdated: true };
     }
     const running = await docker(['container', 'inspect', '--format', '{{.State.Running}}', name]);
     if (running !== 'true') await docker(['start', name], 60_000);
@@ -187,11 +208,13 @@ async function createTenantDockerDesktopContainer(tenantId: string, name: string
     '--restart', 'unless-stopped',
     '--label', 'com.coke-super-agent.role=tenant-desktop-dsh',
     '--label', `com.coke-super-agent.tenant=${tenantSuffix(tenantId)}`,
+    '--label', `com.coke-super-agent.chrome-sandbox-profile=${chromeSandboxProfileVersion}`,
     '--cpus', config.docker.desktopCpus,
     '--memory', config.docker.desktopMemory,
     '--pids-limit', '512',
     '--shm-size', config.docker.desktopShmSize,
     '--security-opt', 'no-new-privileges',
+    '--security-opt', `seccomp=${chromeSandboxProfilePath}`,
     '--publish', '127.0.0.1::6080/tcp',
     '--mount', `type=volume,source=${volumeName(tenantId, desktopVolumeSuffix)},target=/workspace`,
     '--mount', `type=volume,source=${volumeName(tenantId, runtimeVolumeSuffix)},target=${runtimeRoot}`,
@@ -199,7 +222,7 @@ async function createTenantDockerDesktopContainer(tenantId: string, name: string
     '--env', `CSA_DSH_STATE_ROOT=${runtimeRoot}`,
     '--env', `COKE_DESKTOP_RESOLUTION=${config.agent.desktopResolution}`,
     '--env', 'COKE_DESKTOP_CHROME_BIN=/opt/google/chrome/chrome',
-    '--env', 'COKE_DESKTOP_CHROME_NO_SANDBOX=1',
+    '--env', 'COKE_DESKTOP_CHROME_NO_SANDBOX=0',
     ...(config.docker.desktopProxyServer
       ? ['--env', `COKE_DESKTOP_PROXY_SERVER=${config.docker.desktopProxyServer}`]
       : []),
@@ -210,6 +233,10 @@ async function createTenantDockerDesktopContainer(tenantId: string, name: string
 
 export async function getTenantDockerDesktopTarget(tenantId: string): Promise<DockerDesktopTarget> {
   const name = tenantDockerContainerName(tenantId);
+  const image = await docker(['container', 'inspect', '--format', '{{.Config.Image}}', name]);
+  if (image !== config.docker.desktopImage || !await hasCurrentChromeSandboxConfiguration(name)) {
+    return ensureTenantDockerDesktop(tenantId);
+  }
   const running = await docker(['container', 'inspect', '--format', '{{.State.Running}}', name]);
   if (running !== 'true') throw new Error('Tenant Docker desktop container is not running.');
   return { hostname: '127.0.0.1', port: await hostPort(name) };
