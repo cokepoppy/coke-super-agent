@@ -102,6 +102,8 @@ function App() {
   const [artifactsError, setArtifactsError] = useState('');
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [view, setView] = useState<View>('chat');
+  const [profileMenuAnchor, setProfileMenuAnchor] = useState<'sidebar' | 'topbar' | null>(null);
+  const profileMenuOpen = profileMenuAnchor !== null;
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -214,42 +216,50 @@ function App() {
   if (!session) return <Login onLogin={signIn} />;
 
   return <div className="app-shell">
+    <aside className="icon-rail" aria-label="主导航">
+      <button className="rail-button" aria-label="新任务" title="新任务" onClick={() => { setSelectedId(null); setDetail(null); setView('chat'); setDraft(''); setProfileMenuAnchor(null); }}>＋</button>
+      <button className={'rail-button' + (view === 'chat' ? ' selected' : '')} aria-label="任务" title="任务" onClick={() => { setView('chat'); setProfileMenuAnchor(null); }}>◌</button>
+      <button className={'rail-button' + (view === 'activity' ? ' selected' : '')} aria-label="活动" title="活动" onClick={() => { setView('activity'); setProfileMenuAnchor(null); }}>◷</button>
+      <button className={'rail-button' + (view === 'proactive' ? ' selected' : '')} aria-label="主动规则" title="主动规则" onClick={() => { setView('proactive'); setProfileMenuAnchor(null); }}>✳</button>
+      <button className={'rail-button' + (view === 'computer' ? ' selected' : '')} aria-label="云电脑" title="云电脑" onClick={() => { setView('computer'); setProfileMenuAnchor(null); }}>▣</button>
+      <span className="rail-spacer" />
+    </aside>
     <aside className="sidebar">
       <div className="sidebar-brand"><RunGlyph /><span>Coke Super Agent</span></div>
-      <button className="new-task-button" onClick={() => { setSelectedId(null); setDetail(null); setView('chat'); setDraft(''); }}><span aria-hidden="true">＋</span> 新任务</button>
-      <div className="side-section-label">工作区</div>
-      <nav className="primary-nav" aria-label="主导航">
-        <button className={view === 'chat' ? 'selected' : ''} onClick={() => setView('chat')}><span>◌</span>任务</button>
-        <button className={view === 'activity' ? 'selected' : ''} onClick={() => setView('activity')}><span>◷</span>活动</button>
-        <button className={view === 'proactive' ? 'selected' : ''} onClick={() => setView('proactive')}><span>✳</span>主动规则</button>
-        <button className={view === 'projects' ? 'selected' : ''} onClick={() => setView('projects')}><span>⌂</span>项目与记忆</button>
-        <button className={view === 'github' ? 'selected' : ''} onClick={() => setView('github')}><span>⑂</span>GitHub 来源</button>
-        <button className={view === 'computer' ? 'selected' : ''} onClick={() => setView('computer')}><span>▣</span>云电脑</button>
-      </nav>
+      <button className="new-task-button" onClick={() => { setSelectedId(null); setDetail(null); setView('chat'); setDraft(''); setProfileMenuAnchor(null); }}><span aria-hidden="true">＋</span> 新任务</button>
       <div className="side-section-label recent-heading">最近任务 <span>{tasks.length}</span></div>
       <div className="task-list" aria-label="最近任务">
         {tasks.length === 0 && <p className="sidebar-empty">你的任务会显示在这里</p>}
-        {tasks.map(task => <button key={task.id} className={'task-nav-item' + (selectedId === task.id ? ' selected' : '')} onClick={() => { setSelectedId(task.id); setView('chat'); }}>
+        {tasks.map(task => <button key={task.id} className={'task-nav-item' + (selectedId === task.id ? ' selected' : '')} onClick={() => { setSelectedId(task.id); setView('chat'); setProfileMenuAnchor(null); }}>
           <span className={'task-dot ' + task.status} /><span className="task-nav-copy"><strong>{task.title}</strong><small>{task.projectName ? `${task.projectName} · ` : ''}{timeLabel(task.updatedAt)}</small></span>
         </button>)}
       </div>
       <div className="account-card">
-        <div className="account-avatar">{session.user.displayName.slice(0, 1).toUpperCase()}</div>
-        <div className="account-copy"><strong>{session.user.displayName}</strong><small>{session.tenant.displayName}</small></div>
-        <button aria-label="退出登录" title="退出登录" onClick={() => void signOut()}>↗</button>
+        <button className="account-menu-button" aria-label="账户与项目记忆" aria-haspopup="menu" aria-expanded={profileMenuAnchor === 'sidebar'} onClick={() => setProfileMenuAnchor(value => value === 'sidebar' ? null : 'sidebar')}>
+          <span className="account-avatar">{session.user.displayName.slice(0, 1).toUpperCase()}</span>
+          <span className="account-copy"><strong>{session.user.displayName}</strong><small>{session.tenant.displayName}</small></span>
+          <span className="account-chevron" aria-hidden="true">⌄</span>
+        </button>
       </div>
     </aside>
+    {profileMenuOpen && <div className={'profile-menu' + (profileMenuAnchor === 'topbar' ? ' profile-menu-topbar' : '')} role="menu" aria-label="账户菜单">
+      <div className="profile-menu-heading"><strong>{session.user.displayName}</strong><small>{session.tenant.displayName}</small></div>
+      <button role="menuitem" onClick={() => { setView('projects'); setProfileMenuAnchor(null); }}>⌂ <span>项目与记忆</span></button>
+      <button role="menuitem" onClick={() => { setView('github'); setProfileMenuAnchor(null); }}>⑂ <span>来源与集成</span></button>
+      <button role="menuitem" onClick={() => { setProfileMenuAnchor(null); void signOut(); }}>↗ <span>退出登录</span></button>
+    </div>}
 
     <main className="main-panel">
       <header className="topbar">
         <div className="mobile-brand"><RunGlyph /><span>Coke Super Agent</span></div>
-        <div className="topbar-title">{view === 'chat' ? (selected?.title || '你的个人 Agent') : view === 'activity' ? '活动' : view === 'proactive' ? '主动规则' : view === 'projects' ? '项目与记忆' : view === 'github' ? 'GitHub 来源' : '云电脑'}</div>
-        <div className="topbar-right"><span className="tenant-chip"><i />{session.tenant.slug}</span><button className="topbar-avatar" aria-label={session.user.displayName}>{session.user.displayName.slice(0, 1).toUpperCase()}</button></div>
+        <div className="topbar-title">{view === 'chat' ? (selected?.title || '你的个人 Agent') : view === 'activity' ? '活动' : view === 'proactive' ? '主动规则' : view === 'projects' ? '项目与记忆' : view === 'github' ? '来源与集成' : '云电脑'}</div>
+        <div className="topbar-right"><button className="topbar-avatar" aria-label="账户与项目记忆" aria-haspopup="menu" aria-expanded={profileMenuAnchor === 'topbar'} onClick={() => setProfileMenuAnchor(value => value === 'topbar' ? null : 'topbar')}>{session.user.displayName.slice(0, 1).toUpperCase()}</button></div>
       </header>
 
       {error && <div className="global-error" role="alert"><span>{error}</span><button onClick={() => setError('')} aria-label="关闭">×</button></div>}
 
-      {view === 'computer' ? <ComputerPanel tenant={session.tenant.displayName} /> : view === 'activity' ? <ActivityPanel tenantId={session.tenant.id} tasks={tasks} selected={selected} debugMode={debugMode} onToggleDebug={toggleDebugMode} onOpenTask={id => void openTask(id)} /> : view === 'proactive' ? <ProactivePanel onOpenTask={id => void openTask(id)} /> : view === 'projects' ? <ProjectsPanel /> : view === 'github' ? <GitHubSourcesPanel onOpenTask={id => void openTask(id)} /> : <section className="chat-view">
+      {view === 'computer' ? <ComputerPanel tenant={session.tenant.displayName} /> : view === 'activity' ? <ActivityPanel tenantId={session.tenant.id} tasks={tasks} selected={selected} debugMode={debugMode} onToggleDebug={toggleDebugMode} onOpenTask={id => void openTask(id)} /> : view === 'proactive' ? <ProactivePanel onOpenTask={id => void openTask(id)} /> : view === 'projects' ? <ProjectsPanel /> : view === 'github' ? <GitHubSourcesPanel onOpenTask={id => void openTask(id)} onBack={() => setView('proactive')} /> : <div className="chat-layout">
+        <section className="chat-view">
         <div className="chat-scroll">
           {!selected ? <div className="welcome-state">
             <div className="welcome-orbit"><RunGlyph /></div>
@@ -300,9 +310,57 @@ function App() {
           <textarea aria-label="给 Coke Super Agent 发送消息" value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={onComposerKeyDown} placeholder="描述你想完成的任务…" rows={2} maxLength={10000} />
           <div className="composer-bottom"><span>Enter 发送 · Shift + Enter 换行</span><button className="send-button" disabled={busy || !draft.trim()} aria-label="发送任务">{busy ? '…' : '↑'}</button></div>
         </form>
-      </section>}
+        </section>
+        {selected && <TaskContextPanel task={selected} tenant={session.tenant.displayName} artifactCount={artifacts.length} onOpenComputer={() => setView('computer')} onOpenActivity={() => setView('activity')} onOpenProjects={() => setView('projects')} />}
+      </div>}
     </main>
   </div>;
+}
+
+function TaskContextPanel({ task, tenant, artifactCount, onOpenComputer, onOpenActivity, onOpenProjects }: {
+  task: RunSummary;
+  tenant: string;
+  artifactCount: number;
+  onOpenComputer: () => void;
+  onOpenActivity: () => void;
+  onOpenProjects: () => void;
+}) {
+  return <aside className="task-context-panel" aria-label="任务上下文">
+    <div className="context-agent">
+      <RunGlyph />
+      <div><strong>Coke Super Agent</strong><small>{tenant}</small></div>
+    </div>
+    <div className="context-quick-actions">
+      <button type="button" onClick={onOpenComputer}>打开云电脑 <span>↗</span></button>
+      <button type="button" onClick={onOpenActivity}>查看活动 <span>↗</span></button>
+    </div>
+    <section className="context-section">
+      <h2>云电脑</h2>
+      <button type="button" className="context-computer-row" onClick={onOpenComputer}>
+        <span className="context-computer-icon" aria-hidden="true">▣</span>
+        <span><strong>{tenant} 的 Linux 桌面</strong><small>独立工作区 · 浏览器与终端</small></span>
+        <span className="context-chevron" aria-hidden="true">›</span>
+      </button>
+    </section>
+    <section className="context-section">
+      <h2>最近活动</h2>
+      <button type="button" className="context-activity-row" onClick={onOpenActivity}>
+        <span className={'task-dot ' + task.status} />
+        <span><strong>{statusLabel(task.status)}</strong><small>{timeLabel(task.updatedAt)}</small></span>
+        <span className="context-chevron" aria-hidden="true">›</span>
+      </button>
+    </section>
+    <section className="context-section">
+      <h2>项目</h2>
+      <button type="button" className="context-project-row" onClick={onOpenProjects}>
+        <span>{task.projectName || '未归类任务'}</span><span className="context-chevron" aria-hidden="true">›</span>
+      </button>
+    </section>
+    <section className="context-section">
+      <h2>文件与产物</h2>
+      <p className="context-output-summary">{artifactCount ? `${artifactCount} 个文件可用` : '任务产生的文件会显示在这里。'}</p>
+    </section>
+  </aside>;
 }
 
 function ProjectsPanel() {
@@ -415,7 +473,7 @@ function ProjectsPanel() {
   </section>;
 }
 
-function GitHubSourcesPanel({ onOpenTask }: { onOpenTask: (id: string) => void }) {
+function GitHubSourcesPanel({ onOpenTask, onBack }: { onOpenTask: (id: string) => void; onBack?: () => void }) {
   const [sources, setSources] = useState<GitHubSourceView[]>([]);
   const [deliveries, setDeliveries] = useState<GitHubDeliveryView[]>([]);
   const [projects, setProjects] = useState<AgentProjectView[]>([]);
@@ -496,7 +554,7 @@ function GitHubSourcesPanel({ onOpenTask }: { onOpenTask: (id: string) => void }
   };
 
   return <section className="content-page github-sources-page">
-    <div className="content-heading"><p className="eyebrow">SIGNED WEBHOOK · EXPLICIT ADMISSION</p><h1>GitHub Issue 来源</h1><p>接收仓库 Issue 与评论事件。Observe 只记录；Active 只有允许列表中的用户在新 Issue 中明确提及 Agent 才会启动 Ticket。同一 Issue 的后续消息仅作为原 Ticket 的上下文。</p></div>
+    <div className="content-heading content-heading-row"><div><p className="eyebrow">SIGNED WEBHOOK · EXPLICIT ADMISSION</p><h1>GitHub Issue 来源</h1><p>接收仓库 Issue 与评论事件。Observe 只记录；Active 只有允许列表中的用户在新 Issue 中明确提及 Agent 才会启动 Ticket。同一 Issue 的后续消息仅作为原 Ticket 的上下文。</p></div>{onBack && <button className="source-back-link" type="button" onClick={onBack}>← 返回主动规则</button>}</div>
     {error && <p className="proactive-error" role="alert">{error}</p>}
     {notice && <p className="github-notice" role="status">{notice}</p>}
     {oneTimeSecret && <section className="github-secret-card" aria-label="一次性 webhook 密钥">
