@@ -17,7 +17,11 @@
 - 新租户容器保持 `no-new-privileges`，使用仓库内 `images/coke-super-agent-docker-desktop/chrome-seccomp.json`，并设置 `COKE_DESKTOP_CHROME_NO_SANDBOX=0`。
 - `chromium-userns-seccomp-v1` 标签使 API 能识别并安全更新旧桌面容器。更新前校验容器租户身份、两个持久卷，并拒绝中断仍在运行的 DSH 任务；删除和重建容器时不删除卷。
 
-## 尚未验证
+## 公网部署后验证（2026-12-01）
 
-- 目前没有再次尝试 Google 登录。移除 `--no-sandbox` 和启用 Chrome 内部 sandbox 能消除截图中的安全警告并恢复浏览器沙箱，但不能保证 Google 会接受自动化浏览器环境。
-- 公网部署后需在可见产品 UI 上做不需要登录的网站浏览验收，并确认桌面实际容器标签、Docker seccomp 配置和 `chrome://sandbox` 状态。
+- 修复提交：`6d28e8fcff8181f7be899aabb5267c0a4cc094c8`，已合入并推送 `main`，检查点为 `checkpoint-2026-12-01.2`。
+- API-only release `.6` 已部署。公网 health 返回 `{"status":"ok","database":"ok"}`；匿名 session 仍为 401；3 个 `waiting_for_user` 任务保留。没有数据库迁移，也没有改动 VPS 隧道、MySQL、Cube 或 Docker Desktop。
+- Alice 的租户桌面已由服务协调器重建并运行，保留 `/workspace` 和 `/var/lib/csa-agent-runtime` 持久卷。容器标签为 `chromium-userns-seccomp-v1`，环境为 `COKE_DESKTOP_CHROME_NO_SANDBOX=0`，Docker 仍启用 `no-new-privileges` 和自定义默认拒绝 seccomp。运行中的主 Chrome 进程没有 `--no-sandbox` 参数。
+- 同一 seccomp 配置在一次性无网络容器中打开 `chrome://sandbox` 时，显示 Namespace、PID namespace、Network namespace、Chrome Seccomp-BPF 均已启用，并显示 `You are adequately sandboxed.`。
+- 当前页面显示静态 UI `.4`，这是预期组合：本次 `.6` 只改 API 和容器创建配置，没有前端改动。Computer Use 无法稳定绑定当前 Chrome 标签；云桌面重建后的可见 noVNC 重连和免登录网页点击验收尚未完成。
+- 没有再次尝试 Google 登录。该修复应移除截图中的 `--no-sandbox` 警告并恢复 Chrome 内部 sandbox，但不能保证 Google 会接受此自动化浏览器环境；Google 登录结果仍未验证。
